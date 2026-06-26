@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Home — The Book{% endblock %}
+{% block content %}
+<h1 class="home-title">The Book</h1>
+<p class="lede">Every game, the casino, and the tools — pick one.</p>
+
+<section class="home-section">
+  <h2>Games</h2>
+  <div class="home-grid">
+    {% for endpoint, name, blurb in games %}
+    <a class="home-card" href="{{ url_for(endpoint) }}">
+      <span class="home-card-name">{{ name }}</span>
+      <span class="home-card-blurb muted small">{{ blurb }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="home-section">
+  <h2>Casino</h2>
+  <div class="home-grid">
+    {% for endpoint, name, blurb in casino %}
+    <a class="home-card" href="{{ url_for(endpoint) }}">
+      <span class="home-card-name">{{ name }}</span>
+      <span class="home-card-blurb muted small">{{ blurb }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="home-section">
+  <h2>Tools</h2>
+  <div class="home-grid">
+    {% for endpoint, name, blurb in tools %}
+    <a class="home-card" href="{{ url_for(endpoint) }}">
+      <span class="home-card-name">{{ name }}</span>
+      <span class="home-card-blurb muted small">{{ blurb }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

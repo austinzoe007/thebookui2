@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The One You Never Touched</h2>
+<p class="muted small">She's the one you love and will never have. Tonight you arrange her breeding —
+  and she keeps offering you a "maybe." Every reach is rigged. Hold out and witness clean, or reach
+  too often and spill, wasted, before she's even bred.</p>
+
+<div class="card" id="hg-card">
+  <div class="muted small" id="hg-status"></div>
+  <p class="hg-line" id="hg-line" style="font-style:italic"></p>
+  <p class="muted small" id="hg-verdict"></p>
+  <div id="hg-controls" style="margin-top:.5rem"></div>
+</div>
+
+<script>
+  function setControls(html) { document.getElementById('hg-controls').innerHTML = html; }
+  function showState(s) {
+    document.getElementById('hg-status').textContent =
+      'reached ' + s.reaches + ' · restrained ' + s.restraints +
+      (s.sensitivity > 0 ? ' · on edge ' + Math.round(s.sensitivity * 100) + '%' : '');
+  }
+  async function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return (await fetch(url, {method: 'POST', body: fd})).json();
+  }
+  async function start() {
+    const s = await post('/hope-gamble/start');
+    showState(s);
+    document.getElementById('hg-verdict').textContent = '';
+    document.getElementById('hg-line').textContent = '';
+    await opening();
+  }
+  async function opening() {
+    const o = await post('/hope-gamble/opening');
+    document.getElementById('hg-line').textContent = o.line; // a "maybe you" — never winnable
+    document.getElementById('hg-verdict').textContent = '';
+    setControls(
+      '<button class="opt" onclick="act(\'reach\')">Reach for her</button> ' +
+      '<button class="opt" onclick="act(\'restrain\')">Hold back</button> ' +
+      '<button class="opt nut" onclick="witness()">Let the bull breed her</button>');
+  }
+  async function act(action) {
+    setControls(''); // debounce: no double-clicks mid-beat
+    const r = await post('/hope-gamble/act', {action: action});
+    showState(r.state);
+    if (action === 'reach') {
+      document.getElementById('hg-verdict').textContent = r.line; // the rigged clinical verdict
+      if (r.spilled) {
+        document.getElementById('hg-verdict').textContent += ' — and you spilled. Wasted, already.';
+        return witness(); // a spill ends the night, failed
+      }
+    } else {
+      document.getElementById('hg-verdict').textContent = 'You hold it in. You bank the devotion.';
+    }
+    setTimeout(opening, 1200); // the next opening
+  }
+  async function witness() {
+    setControls('');
+    const r = await post('/hope-gamble/witness');
+    document.getElementById('hg-line').textContent =
+      r.outcome === 'witnessed_clean'
+        ? 'You watch her bred at full intensity — aching, intact, and still never yours.'
+        : 'You already spilled. You watch through the haze, too spent, your seed wasted on nothing.';
+    document.getElementById('hg-verdict').textContent = '';
+    setControls('<button class="opt" onclick="start()">Again, another night</button>');
+  }
+  setControls('<button class="opt" onclick="start()">Begin the night</button>');
+</script>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Dress &amp; Heels</h2>
+<p class="muted small">You can't have her — but you pay to make her beautiful for the man who can.
+  Buy her an outfit and heels within your budget; match what SHE likes and what gets her most bred.
+  Then tend to the heels you bought — clean, shine, buckle — and she might let you look.</p>
+
+<div class="card" id="dr-card">
+  <div class="small" id="dr-status" style="margin-bottom:.5rem"></div>
+  <div id="dr-shop"></div>
+  <p id="dr-line" class="muted small" style="min-height:1.2em;margin-top:.5rem"></p>
+  <div id="dr-controls" style="margin-top:.4rem"></div>
+</div>
+
+<script>
+  const CATALOG = {{ catalog|tojson }};
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('dr-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#dr-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('dr-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function showStatus(s) {
+    document.getElementById('dr-status').textContent =
+      'credits ' + s.balance + ' · spent on her ' + s.bled + ' · look ' + s.look + '/100' +
+      ' · peeks ' + s.peeks +
+      (s.chosen.outfit ? ' · outfit: ' + s.chosen.outfit : '') +
+      (s.chosen.heels ? ' · heels: ' + s.chosen.heels : '');
+  }
+  function renderShop(state) {
+    const byslot = {outfit: [], heels: []};
+    CATALOG.forEach(i => byslot[i.slot].push(i));
+    let html = '';
+    ['outfit', 'heels'].forEach(slot => {
+      html += '<div class="small" style="margin-top:.4rem"><b>' + slot + '</b></div>';
+      byslot[slot].forEach(i => {
+        const chosen = state.chosen[slot] === i.name;
+        html += '<button class="opt' + (chosen ? ' nut' : '') + '" onclick="buy(\'' + i.id + '\')">' +
+                i.name + ' — ' + i.cost + 'cr (her ' + Math.round(i.her * 100) + ' · him ' +
+                Math.round(i.bull * 100) + ')</button> ';
+      });
+    });
+    document.getElementById('dr-shop').innerHTML = html;
+  }
+  function controls(state) {
+    setControls((state.chosen.heels
+      ? '<button class="opt" onclick="care()">Tend the heels (' + state.care_step + ')</button> '
+      : '') + '<button class="opt" onclick="start()">Start over</button>');
+  }
+  function render(state) { showStatus(state); renderShop(state); controls(state); }
+  function start() {
+    guarded(async () => {
+      const r = await post('/dress/start');
+      document.getElementById('dr-line').textContent = '';
+      render(r.state);
+    });
+  }
+  function buy(id) {
+    guarded(async () => {
+      const r = await post('/dress/buy', {item: id});
+      document.getElementById('dr-line').textContent = r.result.line;
+      render(r.state);
+    });
+  }
+  function care() {
+    guarded(async () => {
+      const r = await post('/dress/care');
+      document.getElementById('dr-line').textContent = r.result.line;
+      render(r.state);
+    });
+  }
+  render({{ state|tojson }});
+</script>
+{% endblock %}

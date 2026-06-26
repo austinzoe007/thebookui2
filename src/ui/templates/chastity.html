@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Chastity — Stud Book{% endblock %}
+{% block content %}
+<h1>Chastity <span class="muted small">— mental / honor, no device</span></h1>
+<p class="lede">Orgasm on permission only — gated to the bulls, the AI, a task, or a count of days.
+It's an honour lock: nothing physical, you keep it. Intense denial earns aftercare. Opt-in, and
+<strong>"pickles"</strong> always ends a session.</p>
+
+<div class="card chastity-state">
+  {% if c.locked %}
+    <p class="lock on">🔒 LOCKED — {{ c.condition }}</p>
+    {% if c.days_locked is not none %}<p class="muted small">locked {{ c.days_locked }} day(s)</p>{% endif %}
+    <p class="muted small">may cum now: <b>{{ 'yes — permission granted' if c.may_cum else 'no — hold' }}</b></p>
+    <div class="chastity-controls">
+      <form method="post" action="{{ url_for('chastity_action', action='permit') }}">
+        <button class="opt" type="submit">Grant release (one-time)</button>
+      </form>
+      <form method="post" action="{{ url_for('chastity_action', action='deny') }}">
+        <button class="opt" type="submit">Deny — not yet</button>
+      </form>
+      <form method="post" action="{{ url_for('chastity_action', action='unlock') }}">
+        <button class="opt" type="submit">Unlock</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="lock off">🔓 Unlocked</p>
+    <form method="post" action="{{ url_for('chastity_action', action='lock') }}" class="chastity-lock">
+      <label class="wide">Condition
+        <input type="text" name="condition" placeholder="locked until your bulls get to cum">
+      </label>
+      <button class="opt" type="submit">Lock</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

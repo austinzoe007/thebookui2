@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Making Rent</h2>
+<p class="muted small">You're broke, and the only income is <b>her</b>. You're the booker. Each tier
+  pays more but pushes her further — the depravity ladder is your income curve. Rent comes due every
+  few bookings and keeps growing; miss it twice and you're evicted. But the more she sells, the more
+  she starts <b>catching feelings</b> for the clients — let that meter fill and she leaves you. Stay
+  afloat AND keep her for {{ state.target_weeks }} weeks. (Inverse of findom: she earns, you're
+  still ruined.)</p>
+
+<div class="card" id="mr-card">
+  <div class="small" id="mr-status" style="margin-bottom:.4rem"></div>
+  <div style="display:flex;gap:1rem;flex-wrap:wrap;margin:.3rem 0">
+    <div class="small">love for the clients
+      <div style="height:10px;width:160px;background:rgba(255,255,255,.08);border-radius:5px">
+        <div id="mr-love" style="height:100%;width:0%;background:rgba(180,60,90,.7);border-radius:5px">
+        </div></div></div>
+    <div class="small">her corruption
+      <div style="height:10px;width:160px;background:rgba(255,255,255,.08);border-radius:5px">
+        <div id="mr-corr" style="height:100%;width:0%;background:rgba(140,90,160,.7);border-radius:5px">
+        </div></div></div>
+  </div>
+  <p id="mr-line" style="min-height:1.4em;margin:.4rem 0"></p>
+  <div id="mr-controls"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#mr-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('mr-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+  function showStatus(s) {
+    document.getElementById('mr-status').textContent =
+      'week ' + s.week + '/' + s.target_weeks + ' · cash ' + s.cash + ' · rent ' + s.rent +
+      ' · debt ' + s.debt + ' · strikes ' + s.strikes + ' · ' + s.stage;
+    document.getElementById('mr-love').style.width = pct(s.love);
+    document.getElementById('mr-corr').style.width = pct(s.corruption);
+  }
+  function controls(acts, s) {
+    if (s.status !== 'running') {
+      document.getElementById('mr-controls').innerHTML =
+        '<button class="opt" onclick="start()">Try again</button>';
+      return;
+    }
+    document.getElementById('mr-controls').innerHTML = acts.map(a =>
+      '<button class="opt' + (a.unlocked ? '' : ' ghost') + '"' + (a.unlocked ? '' : ' disabled') +
+      ' onclick="book(\'' + a.id + '\')">' + a.name + ' — ' + a.pay + 'cr' +
+      (a.unlocked ? '' : ' 🔒') + '</button> ').join('');
+  }
+  function render(acts, s, line) {
+    showStatus(s);
+    if (line) document.getElementById('mr-line').textContent = line;
+    else if (s.line) document.getElementById('mr-line').textContent = s.line;
+    document.getElementById('mr-line').className = s.status === 'safe_harbor' ? 'nut' : '';
+    controls(acts, s);
+  }
+  function start() {
+    guarded(async () => {
+      const r = await post('/making-rent/start');
+      render(r.acts, r.state, 'Broke, behind on rent. Put her to work.');
+    });
+  }
+  function book(act) {
+    guarded(async () => {
+      const r = await post('/making-rent/book', {act: act});
+      render(r.acts, r.state, r.result.ok ? '' : r.result.line);
+    });
+  }
+  render({{ acts|tojson }}, {{ state|tojson }}, '');
+</script>
+{% endblock %}

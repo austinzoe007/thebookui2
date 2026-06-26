@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Stud Book{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='studbook.css') }}">
+  <script>
+    // Shared page helpers (reveal / subliminals / trigger). Defined in <head> so they exist
+    // BEFORE any page's content script runs — content scripts register them as event handlers
+    // (e.g. addEventListener('pause', stopSubliminals)), which evaluates the name immediately.
+    // The bodies only touch the DOM when CALLED (after load), so defining them early is safe.
+
+    // Global: any page (or the Guide) can call flashReveal() to surface her words.
+    async function flashReveal(opts) {
+      opts = opts || {};
+      try {
+        const url = opts.confession ? '/api/reveal/confession' : '/api/reveal';
+        const r = await fetch(url, {method: opts.confession ? 'POST' : 'GET'});
+        const d = await r.json();
+        if (!d.kind) return;
+        showReveal(d);
+      } catch (e) { /* reveals are flavour; never block the page */ }
+    }
+    function showReveal(d) {
+      const ov = document.getElementById('reveal-overlay');
+      document.getElementById('reveal-kind').textContent =
+        ({words: 'her words', surprise: 'surprise', confession: 'confession tape'})[d.kind] || '';
+      document.getElementById('reveal-text').textContent = d.text || '';
+      const card = ov.querySelector('.reveal-card');
+      card.style.backgroundImage = d.keyframe_url ? `url('${d.keyframe_url}')` : 'none';
+      const au = document.getElementById('reveal-audio');
+      if (d.audio_url) { au.src = d.audio_url; au.play().catch(()=>{}); } else { au.removeAttribute('src'); }
+      ov.classList.add('show');
+    }
+    function dismissReveal() {
+      const ov = document.getElementById('reveal-overlay');
+      ov.classList.remove('show');
+      const au = document.getElementById('reveal-audio');
+      au.pause(); au.currentTime = 0;
+    }
+    // optional: a page can request an auto-flash by setting window.REVEAL_AUTO = ms.
+    // Deferred to DOMContentLoaded so a page's content script can set the flag first.
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.REVEAL_AUTO) setTimeout(() => flashReveal(), window.REVEAL_AUTO);
+    });
+
+    // Subliminals: any player calls startSubliminals() while clips plays.
+    let _subTimer = null;
+    async function flashSub() {
+      try {
+        const d = await (await fetch('/api/subliminal')).json();
+        const el = document.getElementById('subliminal');
+        el.textContent = d.text || '';
+        el.classList.add('show');
+        setTimeout(() => el.classList.remove('show'), 450);
+      } catch (e) { /* subliminals are flavour */ }
+    }
+    function startSubliminals(ms) {
+      stopSubliminals();
+      _subTimer = setInterval(flashSub, ms || 9000); // a faint flash every ~9s
+    }
+    function stopSubliminals() { if (_subTimer) { clearInterval(_subTimer); _subTimer = null; } }
+
+    // Trigger: flash the trained-trigger word big on any screen (the pairing).
+    async function flashTrigger() {
+      try {
+        const d = await (await fetch('/api/trigger')).json();
+        const el = document.getElementById('trigger-flash');
+        el.textContent = d.word || '';
+        el.classList.add('show');
+        setTimeout(() => el.classList.remove('show'), 1400);
+      } catch (e) { /* ignore */ }
+    }
+  </script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <header class="topbar">
+    <a href="{{ url_for('home') }}" class="brand">THE&nbsp;BOOK</a>
+    <span class="subtitle">private</span>
+    <nav class="topnav">
+      <a href="{{ url_for('home') }}">Home</a>
+      <a href="{{ url_for('casino') }}" class="casino-link">Casino</a>
+      <a href="{{ url_for('diary') }}">Diary</a>
+      <a href="{{ url_for('cleanup') }}">Cleanup</a>
+      <a href="{{ url_for('hope_gamble') }}">Crush</a>
+      <a href="{{ url_for('basement') }}">Basement</a>
+      <a href="{{ url_for('rent') }}">Rent</a>
+      <a href="{{ url_for('floor') }}">Floor</a>
+      <a href="{{ url_for('tryouts') }}">Tryouts</a>
+      <a href="{{ url_for('bloodline') }}">Bloodline</a>
+      <a href="{{ url_for('keep_up') }}">Keep Up</a>
+      <a href="{{ url_for('watch_obey') }}">Watch</a>
+      <a href="{{ url_for('accepted') }}">Accepted</a>
+      <a href="{{ url_for('dress') }}">Dress</a>
+      <a href="{{ url_for('invitation') }}">Invite</a>
+      <a href="{{ url_for('making_rent') }}">Rent2</a>
+      <a href="{{ url_for('corruption') }}">Corrupt</a>
+      <a href="{{ url_for('reporting') }}">Reporting</a>
+      <a href="{{ url_for('milker') }}">Milker</a>
+      <a href="{{ url_for('lottery') }}">Lottery</a>
+      <a href="{{ url_for('blackjack') }}">Blackjack</a>
+      <a href="{{ url_for('poker') }}">Poker</a>
+      <a href="{{ url_for('craps') }}">Craps</a>
+      <a href="{{ url_for('spin_the_slut') }}">Spin</a>
+      <a href="{{ url_for('chastity') }}">Chastity</a>
+      <a href="{{ url_for('tasks') }}">Tasks</a>
+      <a href="{{ url_for('devices') }}">Devices</a>
+      <a href="{{ url_for('trigger') }}">Trigger</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  {# Subliminal layer — faint stat/mantra flashes over the clips. #}
+  <div id="subliminal" class="subliminal"></div>
+
+  {# Trigger flash — the trained-trigger word, fireable on any screen. #}
+  <div id="trigger-flash" class="trigger-flash"></div>
+
+  {# Reveal overlay — flashes her words on ANY screen. #}
+  <div id="reveal-overlay" class="reveal-overlay" onclick="dismissReveal()">
+    <div class="reveal-card" onclick="event.stopPropagation()">
+      <div id="reveal-kind" class="reveal-kind"></div>
+      <div id="reveal-text" class="reveal-text"></div>
+      <audio id="reveal-audio"></audio>
+      <button class="reveal-close" onclick="dismissReveal()">dismiss</button>
+    </div>
+  </div>
+  {# Shared page helpers (flashReveal / startSubliminals / stopSubliminals / flashTrigger)
+     are defined in <head> so they exist before any page's content script registers them. #}
+</body>
+</html>

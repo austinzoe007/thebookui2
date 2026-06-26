@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Cleanup Crew</h2>
+<p class="muted small">The bull's finished in her. The cleanup is your job — the part no one else wants.</p>
+
+<div class="card" id="cleanup-card">
+  {% if steps %}
+  <div id="step-area">
+    <div class="muted small" id="step-counter"></div>
+    <p class="cleanup-instruction" id="step-instruction"></p>
+    <p class="muted small" id="step-taunt"></p>
+    <button class="opt" id="step-btn" onclick="stepAction()">Begin</button>
+  </div>
+  {% else %}
+  <p class="muted small">Nothing to clean up yet — earn your place first.</p>
+  {% endif %}
+</div>
+
+<script>
+  const STEPS = {{ steps|tojson }};
+  const LANDING = {{ landing|tojson }};
+  let idx = -1; // -1 = not started; 0..n-1 = on a step (awaiting Done); n = landed warm
+  function render() {
+    const counter = document.getElementById('step-counter');
+    const instr = document.getElementById('step-instruction');
+    const btn = document.getElementById('step-btn');
+    if (!counter) return;
+    if (idx < 0) { btn.textContent = 'Begin'; counter.textContent = STEPS.length + ' step(s)'; return; }
+    if (idx >= STEPS.length) { // the warm landing
+      counter.textContent = '';
+      instr.textContent = LANDING; instr.style.fontStyle = 'italic';
+      document.getElementById('step-taunt').textContent = '';
+      btn.style.display = 'none';
+      return;
+    }
+    const s = STEPS[idx];
+    counter.textContent = 'Step ' + (idx + 1) + ' of ' + STEPS.length + ' — ' + s.title;
+    instr.textContent = s.instruction;
+    document.getElementById('step-taunt').textContent = '';
+    btn.textContent = 'Done';
+  }
+  async function stepAction() {
+    if (idx < 0) { idx = 0; render(); return; } // Begin -> the first step
+    const s = STEPS[idx];
+    const fd = new FormData(); fd.append('task_id', s.id);
+    const r = await (await fetch('/cleanup/complete', {method: 'POST', body: fd})).json();
+    document.getElementById('step-taunt').textContent = (r && r.line) ? r.line : '';
+    idx++;
+    setTimeout(render, 1100); // let the taunt land, then the next step
+  }
+  render();
+</script>
+{% endblock %}

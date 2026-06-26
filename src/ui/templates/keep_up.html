@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Keep Up With Nova</h2>
+<p class="muted small">She loves you — that's why failing to keep up stings. Fill HER pleasure before
+  your own arousal spills. But you're too sensitive: the harder you work the faster you climb, and
+  every stroke leaves you more sensitive still (a floor you can't edge back under). Spill, and the
+  bull is summoned to finish what you can't — which is what she wanted all along.</p>
+
+<div class="card" id="ku-card">
+  <div class="small">her pleasure</div>
+  <div style="background:#222;height:16px;border-radius:8px;overflow:hidden;margin:.2rem 0 .5rem">
+    <div id="ku-her" style="width:0;height:100%;background:#3a6"></div>
+  </div>
+  <div class="small">your arousal <span class="muted">— the brink (floor rises as you go)</span></div>
+  <div style="position:relative;background:#222;height:16px;border-radius:8px;margin:.2rem 0 .5rem">
+    <div id="ku-his" style="width:0;height:100%;background:#c0392b;border-radius:8px"></div>
+    <div id="ku-floor" style="position:absolute;top:-2px;width:2px;height:20px;background:#fc6;left:0">
+    </div>
+  </div>
+  <p id="ku-line" style="font-style:italic;min-height:1.4em"></p>
+  <div id="ku-controls" style="margin-top:.5rem"></div>
+</div>
+
+<script>
+  let busy = false;
+  function setControls(html) { document.getElementById('ku-controls').innerHTML = html; }
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#ku-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('ku-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+  function render(s) {
+    document.getElementById('ku-her').style.width = pct(s.her);
+    document.getElementById('ku-his').style.width = pct(s.his);
+    document.getElementById('ku-floor').style.left = pct(s.sensitivity);
+  }
+  function controls() {
+    setControls(
+      '<button class="opt" onclick="stroke(\'slow\')">Slow</button> ' +
+      '<button class="opt" onclick="stroke(\'medium\')">Medium</button> ' +
+      '<button class="opt nut" onclick="stroke(\'fast\')">Fast</button> ' +
+      '<button class="opt" onclick="edge()">Edge — pull back</button>');
+  }
+  function endRound() {
+    setControls('<button class="opt" onclick="start()">Again</button>');
+  }
+  function start() {
+    guarded(async () => {
+      const s = await post('/keep-up/start');
+      render(s);
+      document.getElementById('ku-line').textContent = 'She pulls you on top. Try to be enough.';
+      controls();
+    });
+  }
+  function handle(r) {
+    render(r.state);
+    document.getElementById('ku-line').textContent = r.line;
+    if (r.state.status !== 'running') { endRound(); }
+  }
+  function stroke(pace) { guarded(async () => handle(await post('/keep-up/stroke', {pace: pace}))); }
+  function edge() { guarded(async () => handle(await post('/keep-up/edge'))); }
+  render({{ state|tojson }});
+  setControls('<button class="opt" onclick="start()">Begin</button>');
+</script>
+{% endblock %}

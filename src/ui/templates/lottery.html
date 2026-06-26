@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Lottery</h2>
+<p class="muted small">A draw decides who gets her tonight — and you're entered only to lose. You
+  can't change that, but you <b>can</b> choose which draw to enter and <b>buy tickets</b> to nudge
+  your hopeless odds. Mostly you'll come up one ticket short — she <i>almost</i> chose you. Sometimes,
+  rarely, she really does (and sometimes that's ruined too). The agency is real; the draw is rigged.</p>
+
+<div class="card" id="lt-card">
+  <div class="small" id="lt-status" style="margin-bottom:.4rem"></div>
+  <p id="lt-line" style="min-height:2em"></p>
+  <div id="lt-controls" style="margin-top:.4rem"></div>
+</div>
+
+<script>
+  const DRAWS = {{ draws|tojson }};
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('lt-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#lt-card button, #lt-card select').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('lt-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function showStatus(s) {
+    document.getElementById('lt-status').textContent =
+      s.draw + ' · tickets ' + s.tickets + ' · odds ' + Math.round(s.odds * 100) + '%' +
+      ' · spent ' + s.spent + ' · credits ' + s.balance +
+      ' · won ' + s.wins + ' · near-misses ' + s.near_misses;
+  }
+  function controls(s) {
+    const opts = DRAWS.map(d =>
+      '<option value="' + d.id + '"' + (d.id === s.draw_id ? ' selected' : '') + '>' +
+      d.name + ' (' + d.ticket + 'cr)</option>').join('');
+    setControls(
+      '<select id="lt-draw" onchange="enter()">' + opts + '</select> ' +
+      '<button class="opt" onclick="buy()">Buy ticket (' + s.ticket_cost + 'cr)</button> ' +
+      '<button class="opt nut" onclick="draw()">Enter the draw</button> ' +
+      '<button class="opt" onclick="start()">Reset</button>');
+  }
+  function render(s, line) {
+    showStatus(s);
+    if (line !== undefined) document.getElementById('lt-line').textContent = line;
+    controls(s);
+  }
+  function start() {
+    guarded(async () => {
+      const r = await post('/lottery/start');
+      render(r.state, 'A fresh pool. One ticket. Same odds against you.');
+    });
+  }
+  function enter() {
+    const draw = document.getElementById('lt-draw').value;
+    guarded(async () => { render(await post('/lottery/enter', {draw: draw}), ''); });
+  }
+  function buy() {
+    guarded(async () => {
+      const r = await post('/lottery/buy');
+      render(r.state, r.ok ? 'Ticket bought. Your odds tick up — barely.' : r.line);
+    });
+  }
+  function draw() {
+    guarded(async () => {
+      const r = await post('/lottery/draw');
+      render(r.state, r.line);
+    });
+  }
+  render({{ state|tojson }}, '');
+</script>
+{% endblock %}

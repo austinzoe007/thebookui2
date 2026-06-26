@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Bloodline</h2>
+<p class="muted small">You can't breed them — so you arrange it, fund it, and raise what isn't yours.
+  Pick the pairing and tribute to weight the odds (all in-app credits — a game). Then provide for the
+  child as a maturity stat climbs, until it comes of age as another bull or hotwife for the line that
+  looks down on you. The children are abstract stat entities; this is a stats game.</p>
+
+<div class="card" id="bl-card">
+  <div class="small" id="bl-status" style="margin-bottom:.4rem"></div>
+  <div id="bl-breed" style="margin:.4rem 0">
+    sire
+    <select id="bl-sire">
+      {% for s in sires %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+    </select>
+    dam
+    <select id="bl-dam">
+      {% for d in dams %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}
+    </select>
+    tribute <input id="bl-trib" type="number" min="0" value="0" style="width:5em">
+    <button class="opt nut" onclick="breed()">Arrange the breeding</button>
+  </div>
+  <div id="bl-kid" style="margin:.4rem 0"></div>
+  <p id="bl-line" style="font-style:italic"></p>
+  <div id="bl-roster" class="small muted"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#bl-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('bl-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function render(s) {
+    document.getElementById('bl-status').textContent =
+      'generation ' + s.generation + ' · credits ' + s.balance + ' · roster ' + s.roster_size;
+    const k = s.kid;
+    const kd = document.getElementById('bl-kid');
+    if (k) {
+      const pct = Math.round((k.maturity || 0) * 100);
+      kd.innerHTML =
+        '<div>a ' + k.sex + ' on the way — potential ' + k.potential + ' · looks ' + k.looks +
+        ' · funded ' + k.provided + '</div>' +
+        '<div style="background:#222;height:12px;border-radius:6px;overflow:hidden;margin:.3rem 0">' +
+        '<div style="width:' + pct + '%;height:100%;background:#3a6"></div></div>' +
+        'maturity ' + pct + '% &nbsp; ' +
+        '<input id="bl-prov" type="number" min="0" value="100" style="width:5em"> ' +
+        '<button class="opt" onclick="provide()">Provide</button> ' +
+        '<button class="opt" onclick="raiseStep()">Raise (time-skip)</button> ' +
+        (k.maturity >= 1 ? '<button class="opt nut" onclick="mature()">It comes of age</button>' : '');
+      document.getElementById('bl-breed').style.display = 'none';
+    } else {
+      kd.innerHTML = '';
+      document.getElementById('bl-breed').style.display = 'block';
+    }
+    document.getElementById('bl-roster').textContent =
+      (s.roster || []).map(a => 'gen' + a.generation + ' ' + a.kind + ' (' + a.score + ')').join(' · ');
+  }
+  function show(r) { if (r && r.result && r.result.line) {
+    document.getElementById('bl-line').textContent = r.result.line; } }
+  function breed() {
+    guarded(async () => {
+      const r = await post('/bloodline/breed', {
+        bull: document.getElementById('bl-sire').value,
+        woman: document.getElementById('bl-dam').value,
+        tribute: document.getElementById('bl-trib').value});
+      render(r.state); show(r);
+    });
+  }
+  function provide() {
+    const amt = document.getElementById('bl-prov').value;
+    guarded(async () => { const r = await post('/bloodline/provide', {amount: amt}); render(r.state); show(r); });
+  }
+  function raiseStep() {
+    guarded(async () => { const r = await post('/bloodline/raise'); render(r.state); show(r); });
+  }
+  function mature() {
+    guarded(async () => { const r = await post('/bloodline/mature'); render(r.state); show(r); });
+  }
+  render({{ state|tojson }});
+</script>
+{% endblock %}

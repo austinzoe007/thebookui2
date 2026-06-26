@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Invitation</h2>
+<p class="muted small">Set one rule for tonight. Over the night she'll move toward it, test it, and
+  cross it — handing your own agreement back to you. You can <b>hold</b> the line (a reprieve) or
+  <b>yield</b> and let it move faster. The cross is coming either way; you only steer the pace.</p>
+<p class="muted small"><b>The real brake is not this.</b> Saying the safeword stops everything, warm —
+  it's yours alone, always, and it is never the limit she'll cross.</p>
+
+<div class="card" id="iv-card">
+  <div class="small" id="iv-status" style="margin-bottom:.4rem"></div>
+  <p id="iv-beat" style="min-height:2.4em"></p>
+  <p id="iv-line" class="muted small" style="min-height:1.2em"></p>
+  <div id="iv-controls" style="margin-top:.5rem"></div>
+</div>
+
+<script>
+  const OPTIONS = {{ options|tojson }};
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('iv-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#iv-card button, #iv-card select').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('iv-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+  function showStatus(s) {
+    let txt = 'limit: ' + s.limit + ' · ' + s.issuer + ' · pressure ' + pct(s.pressure) +
+              ' · reprieves ' + s.holds + ' · ' + s.phase;
+    document.getElementById('iv-status').textContent = txt;
+  }
+  function pickers() {
+    const lim = OPTIONS.limits.map(l =>
+      '<option value="' + l.id + '">' + l.name + '</option>').join('');
+    const iss = OPTIONS.issuers.map(i =>
+      '<option value="' + i.id + '">' + i.name + '</option>').join('');
+    return '<select id="iv-limit">' + lim + '</select> ' +
+           '<select id="iv-issuer">' + iss + '</select> ' +
+           '<button class="opt nut" onclick="declare()">Set the rule</button>';
+  }
+  function running() {
+    return '<button class="opt" onclick="act(\'hold\')">Hold the line</button> ' +
+           '<button class="opt nut" onclick="act(\'yield\')">Yield</button> ' +
+           '<button class="opt" onclick="act(\'safeword\')">Safeword (stops everything)</button>';
+  }
+  function render(state, line) {
+    showStatus(state);
+    if (line !== undefined) document.getElementById('iv-line').textContent = line;
+    if (state.status === 'crossed' || state.status === 'safe') {
+      document.getElementById('iv-beat').textContent = state.verdict;
+      setControls('<button class="opt" onclick="start()">Set a new rule</button>');
+    } else if (state.status === 'running') {
+      setControls(running());
+    } else {
+      document.getElementById('iv-beat').textContent = '';
+      setControls(pickers());
+    }
+  }
+  function start() {
+    guarded(async () => {
+      const r = await post('/invitation/start');
+      document.getElementById('iv-beat').textContent = '';
+      render(r.state, '');
+    });
+  }
+  function declare() {
+    const limit = document.getElementById('iv-limit').value;
+    const issuer = document.getElementById('iv-issuer').value;
+    guarded(async () => {
+      await post('/invitation/declare', {limit: limit, issuer: issuer});
+      const b = await post('/invitation/beat');
+      document.getElementById('iv-beat').textContent = b.result.line;
+      render(b.state, '');
+    });
+  }
+  function act(which) {
+    guarded(async () => {
+      const r = await post('/invitation/' + which);
+      document.getElementById('iv-beat').textContent = r.result.line;
+      render(r.state, '');
+    });
+  }
+  render({{ state|tojson }}, '');
+</script>
+{% endblock %}

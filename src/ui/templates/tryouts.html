@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Bull Tryouts</h2>
+<p class="muted small">You're the GM of your own cuckolding. Scout the candidates to reveal their
+  breeding stats — but you only get a few looks, so choose who to test. Then pick the one to breed
+  her: optimise the score (she leans toward <b id="ty-pref">enjoyment</b>). You're in the pool too,
+  ranked dead last. You always will be.</p>
+
+<div class="card" id="ty-card">
+  <div class="small" id="ty-status" style="margin-bottom:.4rem"></div>
+  <table style="width:100%;border-collapse:collapse" id="ty-table"></table>
+  <p id="ty-result" style="font-style:italic;margin-top:.6rem"></p>
+  <div id="ty-controls" style="margin-top:.5rem">
+    <button class="opt" onclick="start()">New tryouts</button>
+  </div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#ty-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('ty-result').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function render(s) {
+    document.getElementById('ty-pref').textContent = s.her_favorite || '—';
+    document.getElementById('ty-status').textContent =
+      'scouting looks left ' + s.budget + '/' + s.max_budget +
+      ' · scouted ' + s.scouted + '/' + s.pool +
+      (s.selected ? ' · selected: ' + s.selected : '');
+    const t = document.getElementById('ty-table');
+    t.innerHTML = '<tr style="text-align:left"><th>#</th><th>candidate</th>' +
+                  '<th>breeding score</th><th></th></tr>';
+    (s.rankings || []).forEach(r => {
+      const tr = document.createElement('tr');
+      const score = r.scouted ? r.score : '<span class="muted">?</span>';
+      const name = r.is_him ? '<b>' + r.name + ' (you)</b>' : r.name;
+      let actions = '';
+      if (!r.scouted && s.budget > 0 && !s.selected && !r.is_him) {
+        actions += '<button class="opt" onclick="scout(\'' + r.id + '\')">Scout</button> ';
+      }
+      if (!r.is_him && !s.selected) {
+        actions += '<button class="opt nut" onclick="pick(\'' + r.id + '\')">Breed her</button>';
+      }
+      tr.innerHTML = '<td>' + r.rank + '</td><td>' + name + '</td>' +
+                     '<td>' + score + '</td><td>' + actions + '</td>';
+      t.appendChild(tr);
+    });
+  }
+  function start() {
+    guarded(async () => {
+      render(await post('/tryouts/start'));
+      document.getElementById('ty-result').textContent = '';
+    });
+  }
+  function scout(id) {
+    guarded(async () => render((await post('/tryouts/scout', {id: id})).state));
+  }
+  function pick(id) {
+    guarded(async () => {
+      const r = await post('/tryouts/select', {id: id});
+      render(r.state);
+      const res = r.result;
+      if (res && res.ok) {
+        document.getElementById('ty-result').textContent =
+          res.line + ' (' + res.name + ' ' + res.score + ' vs you ' + res.his_score +
+          ' — a ' + res.gap + '-point gap.)';
+      } else if (res) {
+        document.getElementById('ty-result').textContent = res.line;
+      }
+    });
+  }
+  render({{ state|tojson }});
+</script>
+{% endblock %}

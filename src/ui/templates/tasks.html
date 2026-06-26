@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Tasks — Stud Book{% endblock %}
+{% block content %}
+<h1>Tasks <span class="muted small">— things you do, not just watch</span></h1>
+<p class="lede">The AI sets you a task to perform. They unlock as you go (nothing past what you can
+handle), and grounded ones play a clip. Honour system — hit done when you've done it.
+Opt-in, and <strong>"pickles"</strong> ends any session.</p>
+
+{% if result %}<p class="task-result card">{{ result }}</p>{% endif %}
+
+{% if a %}
+<div class="card task-card">
+  <div class="task-cat muted small">{{ a.category }}</div>
+  <h2>{{ a.title }}</h2>
+  <p class="task-instruction">{{ a.instruction }}</p>
+  {% if a.clip %}
+  <video class="task-clip" controls loop muted playsinline
+         src="{{ url_for('master', media_id=a.clip) }}"></video>
+  <p class="muted small">perform to him ▲</p>
+  {% endif %}
+  <div class="task-controls">
+    <form method="post" action="{{ url_for('tasks_resolve', verdict='done') }}">
+      <button class="opt nut" type="submit">✓ Done</button>
+    </form>
+    <form method="post" action="{{ url_for('tasks_resolve', verdict='skip') }}">
+      <button class="opt" type="submit">Skip</button>
+    </form>
+  </div>
+  {% if a.id.startswith('drive_') %}
+  {# synced-stroker tasks: engage the toy if one's wired (deviceless = honour system) #}
+  <div class="task-drive" style="margin-top:.6rem">
+    <button class="opt" type="button" onclick="driveToy()">⚙ Engage the stroker</button>
+    <button class="opt" type="button" onclick="stopToy()">■ Stop</button>
+    <span id="drive-status" class="muted small"></span>
+  </div>
+  <script>
+    async function driveToy() {
+      try {
+        const r = await (await fetch('{{ url_for("tasks_drive") }}', {method: 'POST'})).json();
+        document.getElementById('drive-status').textContent = r.driven
+          ? ('driving — ' + r.mode + ' ' + Math.round(r.intensity * 100) + '%')
+          : (r.available ? 'device refused' : 'no toy wired — honour system');
+      } catch (e) { document.getElementById('drive-status').textContent = 'hiccup — try again'; }
+    }
+    async function stopToy() {
+      try {
+        await fetch('{{ url_for("tasks_drive_stop") }}', {method: 'POST'});
+        document.getElementById('drive-status').textContent = 'stopped';
+      } catch (e) { /* ignore */ }
+    }
+  </script>
+  {% endif %}
+</div>
+{% else %}
+<form method="post" action="{{ url_for('tasks_assign') }}" class="card task-setup">
+  <label><input type="checkbox" name="be_her"> Be-her tasks
+    <span class="muted small">(oral service &amp; body training — your bi side; opt-in)</span></label>
+  <p class="muted small">{% if chastity_on %}Chastity is ON — locked tasks are in play.{% else %}Chastity off.{% endif %}</p>
+  <button class="opt nut" type="submit">Give me a task</button>
+</form>
+{% endif %}
+{% endblock %}

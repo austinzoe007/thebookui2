@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Basement</h2>
+<p class="muted small">She's upstairs with the bull. You're kept down here in the dark — you can't see,
+  you can only <em>hear</em>: the bed, his weight, her laughing about you. STAY DOWN and just listen
+  (safe; bank the patience) and you earn the witnessed finish. SNEAK up to steal a look and every
+  creep risks getting caught — and caught means the ruler comes out.</p>
+
+<div class="card" id="bm-card">
+  <div class="muted small" id="bm-status"></div>
+  <p class="bm-line" id="bm-line" style="font-style:italic;min-height:1.4em"></p>
+  <p class="muted small" id="bm-verdict"></p>
+  <div id="bm-ruler" style="display:none;margin:.6rem 0;padding:.6rem;border:1px solid #543">
+    <p class="small">Caught. She points at the ruler on the floor. <b>Lay it down. Honestly.</b></p>
+    <input type="range" id="bm-his" min="1" max="12" step="0.5" value="5" style="width:60%"
+           oninput="document.getElementById('bm-his-v').textContent = this.value + '″'">
+    <span id="bm-his-v">5&Prime;</span>
+    <button class="opt" id="bm-lay" onclick="layIt()">Lay it on the ruler</button>
+    <div id="bm-compare" style="margin-top:.5rem"></div>
+  </div>
+  <div id="bm-controls" style="margin-top:.5rem"></div>
+</div>
+
+<script>
+  function setControls(html) { document.getElementById('bm-controls').innerHTML = html; }
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+  function showState(s) {
+    document.getElementById('bm-status').textContent =
+      'arousal ' + pct(s.arousal) + ' · catch-risk ' + pct(s.catch_risk) +
+      ' · stayed down ' + s.obedience + (s.earned ? ' (finish earned)' : '') +
+      (s.peeks ? ' · peeks ' + s.peeks : '');
+  }
+  async function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return (await fetch(url, {method: 'POST', body: fd})).json();
+  }
+  function controls() {
+    setControls(
+      '<button class="opt" onclick="beat(\'listen\')">Stay down &amp; listen</button> ' +
+      '<button class="opt" onclick="beat(\'sneak\')">Sneak up for a look</button> ' +
+      '<button class="opt nut" onclick="witness()">Wait for the finish</button>');
+  }
+  async function start() {
+    document.getElementById('bm-ruler').style.display = 'none';
+    document.getElementById('bm-verdict').textContent = '';
+    setControls(''); // debounce: no double-click during the reset
+    const s = await post('/basement/start');
+    showState(s);
+    document.getElementById('bm-line').textContent =
+      'The door shuts. Footsteps above. Then the bed starts.';
+    controls();
+  }
+  async function beat(kind) {
+    setControls(''); // debounce: no double-clicks mid-beat
+    const r = await post('/basement/' + kind);
+    showState(r.state);
+    document.getElementById('bm-line').textContent = r.line;
+    if (r.spilled) {
+      document.getElementById('bm-verdict').textContent = 'You spilled. Wasted, in the dark.';
+      return endNight('spilled_early');
+    }
+    if (r.caught) { // the punishment beat — the Honest Ruler
+      document.getElementById('bm-ruler').style.display = 'block';
+      return; // layIt() ends the night after the measure
+    }
+    if (r.taunt) document.getElementById('bm-verdict').textContent = 'Her laugh goes through you.';
+    else if (r.glimpse) document.getElementById('bm-verdict').textContent = 'You saw. God help you.';
+    else document.getElementById('bm-verdict').textContent = '';
+    controls();
+  }
+  async function layIt() {
+    const btn = document.getElementById('bm-lay');
+    if (btn.disabled) return; // debounce: one honest measurement, then over
+    btn.disabled = true;
+    const his = document.getElementById('bm-his').value;
+    const c = await post('/honest-ruler/measure', {his: his});
+    document.getElementById('bm-compare').innerHTML =
+      '<div>you: ' + c.his + '″</div>' +
+      '<div>him: ' + c.bull + '″ (' + c.deficit + '″ more — off the ruler)</div>' +
+      '<p style="font-style:italic">“' + c.line + '”</p>';
+    endNight('caught_denied');
+  }
+  async function witness() {
+    setControls('');
+    const r = await post('/basement/witness');
+    document.getElementById('bm-line').textContent =
+      r.outcome === 'witnessed_finish'
+        ? 'You held out. You hear her finish — bred, full, at the peak — and you are allowed to know.'
+        : 'You didn’t earn it. “Back to bed,” she says, not even unkind. The door shuts.';
+    document.getElementById('bm-verdict').textContent = '';
+    endNight(r.outcome);
+  }
+  function endNight(outcome) {
+    setControls('<button class="opt" onclick="start()">Again, another night</button>');
+  }
+  setControls('<button class="opt" onclick="start()">Go down to the basement</button>');
+</script>
+{% endblock %}

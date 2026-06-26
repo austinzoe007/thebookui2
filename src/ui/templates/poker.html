@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Poker — "Bet the Wife"</h2>
+<p class="muted small">Heads-up Hold'em, and <b>she's the pot</b>. Play your hand — check, bet (value
+  or bluff), or fold. <b>Win</b> and you keep her this hand (rare, and sweet). <b>Lose</b>, and the
+  bull takes her over the felt while the next hand deals. The bull folds weak hands to your bets, so
+  bluffing is real. Chips are credits (findom is fictional).</p>
+
+<div class="card" id="pk-card">
+  <div class="small" id="pk-status" style="margin-bottom:.4rem"></div>
+  <div id="pk-bull" style="margin:.25rem 0"></div>
+  <div id="pk-board" style="margin:.25rem 0"></div>
+  <div id="pk-player" style="margin:.25rem 0"></div>
+  <p id="pk-line" style="min-height:1.4em;margin:.4rem 0"></p>
+  <div id="pk-controls"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('pk-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#pk-card button, #pk-card input').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('pk-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function showStatus(s) {
+    document.getElementById('pk-status').textContent =
+      'street ' + s.street + ' · pot ' + s.pot + ' · in ' + s.player_in + ' · credits ' + s.balance;
+    document.getElementById('pk-bull').innerHTML =
+      '<b>' + s.bull + '</b>: ' + (s.bull_hole.join(' '));
+    document.getElementById('pk-board').innerHTML =
+      '<b>Board</b>: ' + (s.board.length ? s.board.join(' ') : '—');
+    document.getElementById('pk-player').innerHTML =
+      '<b>You</b>: ' + s.player.join(' ') + (s.hand_name ? ' (' + s.hand_name + ')' : '');
+  }
+  function controls(s) {
+    if (s.status === 'acting') {
+      setControls(
+        '<button class="opt nut" onclick="act(\'bet\')">Bet</button> ' +
+        '<button class="opt" onclick="act(\'check\')">Check</button> ' +
+        '<button class="opt" onclick="act(\'fold\')">Fold</button>');
+    } else {
+      setControls(
+        'ante <input id="pk-ante" type="number" value="20" min="1" style="width:5em"> ' +
+        '<button class="opt nut" onclick="deal()">Deal</button>');
+    }
+  }
+  function render(s, line) {
+    showStatus(s);
+    if (line) document.getElementById('pk-line').textContent = line;
+    else if (s.line) document.getElementById('pk-line').textContent = s.line;
+    document.getElementById('pk-line').className = s.reward ? 'nut' : '';
+    controls(s);
+  }
+  function deal() {
+    const ante = document.getElementById('pk-ante').value;
+    guarded(async () => {
+      const r = await post('/poker/deal', {ante: ante});
+      render(r.state, r.ok ? '' : r.line);
+    });
+  }
+  function act(which) {
+    guarded(async () => {
+      const r = await post('/poker/' + which);
+      render(r.state, r.ok === false ? r.line : (r.line || ''));
+    });
+  }
+  render({{ state|tojson }}, '');
+</script>
+{% endblock %}

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Roulette — "Spin the Slut"</h2>
+<p class="muted small">The wheel puts the bulls on her holes and the spin rotates them — musical-holes.
+  Bet on who's breeding the <b>pussy</b> when it lands: <b>straight up</b> on one bull (pays
+  {{ state.straight_payout }}:1), or a <b>group</b> of the stable (pays even). A miss (the green zero)
+  passes her over. Bets are credits (findom is fictional).</p>
+
+<div class="card" id="ss-card">
+  <div class="small" id="ss-status" style="margin-bottom:.4rem"></div>
+  <div id="ss-result" style="min-height:3.6em;margin:.3rem 0"></div>
+  <p id="ss-line" style="min-height:1.4em;margin:.3rem 0"></p>
+  <div id="ss-bets" style="margin-bottom:.4rem"></div>
+  <div id="ss-controls"></div>
+</div>
+
+<script>
+  const BULLS = {{ bulls|tojson }};
+  const GROUPS = {{ groups|tojson }};
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#ss-card button, #ss-card input, #ss-card select')
+      .forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('ss-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function showStatus(s) {
+    document.getElementById('ss-status').textContent =
+      'on the table ' + s.staked + ' · credits ' + s.balance +
+      ' · spins ' + s.spins + ' · breeds ' + s.breeds;
+    document.getElementById('ss-bets').innerHTML = s.bets.length
+      ? 'Bets: ' + s.bets.map(b => b.type + ' ' + b.target + ' (' + b.amount + ')').join(', ') : '';
+  }
+  function showResult(s) {
+    const el = document.getElementById('ss-result');
+    if (!s.last) { el.innerHTML = ''; return; }
+    const a = s.last.assign;
+    if (s.last.miss) { el.innerHTML = '<b>MISS</b> — she\'s passed over this spin.'; return; }
+    // anal is graded HIGH: the ass assignment is gated (named but flagged)
+    el.innerHTML = '<b>Pussy:</b> ' + a.pussy + ' &nbsp; <b>Mouth:</b> ' + a.mouth +
+      ' &nbsp; <b>Ass:</b> <span title="graded high — gated">' + a.ass + ' ⚠</span>';
+  }
+  function controls() {
+    const bopts = BULLS.map(b => '<option value="' + b.idx + '">' + b.name + '</option>').join('');
+    const gopts = GROUPS.map(g => '<option value="' + g.idx + '">' + g.name + '</option>').join('');
+    document.getElementById('ss-controls').innerHTML =
+      '<div class="small" style="margin-bottom:.3rem">amount ' +
+      '<input id="ss-amt" type="number" value="20" min="1" style="width:5em"></div>' +
+      '<div class="small" style="margin-bottom:.3rem">straight <select id="ss-bull">' + bopts +
+      '</select> <button class="opt" onclick="bet(\'straight\')">Bet bull</button></div>' +
+      '<div class="small" style="margin-bottom:.3rem">group <select id="ss-grp">' + gopts +
+      '</select> <button class="opt" onclick="bet(\'group\')">Bet group</button></div>' +
+      '<button class="opt nut" onclick="spin()">Spin</button> ' +
+      '<button class="opt" onclick="clearBets()">Clear</button> ' +
+      '<button class="opt" onclick="start()">Reset</button>';
+  }
+  function render(s, line) {
+    showStatus(s); showResult(s);
+    if (line) document.getElementById('ss-line').textContent = line;
+    else if (s.last && s.last.line) document.getElementById('ss-line').textContent = s.last.line;
+    document.getElementById('ss-line').className = (s.last && s.last.breeds) ? 'nut' : '';
+  }
+  function amt() { return document.getElementById('ss-amt').value; }
+  function bet(kind) {
+    const sel = kind === 'straight' ? 'ss-bull' : 'ss-grp';
+    const key = kind === 'straight' ? 'bull' : 'group';
+    const data = {amount: amt()}; data[key] = document.getElementById(sel).value;
+    guarded(async () => {
+      const r = await post('/spin-the-slut/' + kind, data);
+      render(r.state, r.ok ? '' : r.line);
+    });
+  }
+  function spin() {
+    guarded(async () => { const r = await post('/spin-the-slut/spin'); render(r.state, r.ok ? '' : r.line); });
+  }
+  function clearBets() {
+    guarded(async () => { const r = await post('/spin-the-slut/clear'); render(r.state, 'Chips back.'); });
+  }
+  function start() {
+    guarded(async () => { const r = await post('/spin-the-slut/start'); render(r.state, 'Fresh table.'); });
+  }
+  controls();
+  render({{ state|tojson }}, '');
+</script>
+{% endblock %}

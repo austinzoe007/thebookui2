@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Milker</h2>
+<p class="muted small">You're too sensitive to last, so the machine just takes it — mechanical,
+  hollow, on schedule — while a real man breeds her. <b>Harvest:</b> let it milk you to completion
+  (your load logged wasted). <b>Endurance:</b> it won't slow — out-last it without spilling; steel
+  yourself to shave the charge. The machine never hurts you, and the <b>brake</b> stops it at once.</p>
+
+<div class="card" id="mk-card">
+  <div class="small" id="mk-status" style="margin-bottom:.4rem"></div>
+  <div style="height:14px;background:rgba(255,255,255,.08);border-radius:7px;overflow:hidden">
+    <div id="mk-bar" style="height:100%;width:0%;background:rgba(180,60,90,.7);transition:width .15s">
+    </div>
+  </div>
+  <p id="mk-line" class="muted small" style="min-height:1.2em;margin-top:.5rem"></p>
+  <div id="mk-controls" style="margin-top:.4rem"></div>
+  <div style="margin-top:.5rem">
+    <button class="opt" style="background:rgba(120,160,90,.25)" onclick="stop()">■ Stop (brake)</button>
+  </div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('mk-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#mk-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('mk-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function showStatus(s) {
+    document.getElementById('mk-bar').style.width = Math.round(s.charge * 100) + '%';
+    let txt = 'mode ' + s.mode + ' · ' + s.intensity + ' · ' + s.framer +
+              ' · charge ' + Math.round(s.charge * 100) + '%';
+    if (s.mode === 'endurance') txt += ' · pulses ' + s.ticks + '/' + s.survive_ticks;
+    txt += ' · wasted ' + s.tally.wasted + ' vs bred ' + s.tally.bred;
+    document.getElementById('mk-status').textContent = txt;
+  }
+  function pickers() {
+    return '<div class="small" style="margin-bottom:.3rem">' +
+      'mode <select id="mk-mode"><option value="harvest">harvest</option>' +
+      '<option value="endurance">endurance</option></select> ' +
+      'intensity <select id="mk-int"><option>gentle</option>' +
+      '<option selected>standard</option><option>relentless</option></select> ' +
+      'voice <select id="mk-fr"><option value="nova">Nova</option>' +
+      '<option value="sable">Sable</option></select></div>' +
+      '<button class="opt nut" onclick="start()">Switch the machine on</button>';
+  }
+  function running(s) {
+    let html = '<button class="opt nut" onclick="milk()">Let it pulse</button> ';
+    if (s.mode === 'endurance') html += '<button class="opt" onclick="resist()">Steel yourself</button>';
+    return html;
+  }
+  function render(s, line) {
+    showStatus(s);
+    if (line !== undefined) document.getElementById('mk-line').textContent = line;
+    if (s.status === 'running') {
+      setControls(running(s));
+    } else if (s.status === 'idle') {
+      setControls(pickers());
+    } else {
+      document.getElementById('mk-line').textContent = s.verdict;
+      setControls(pickers());
+    }
+  }
+  function start() {
+    const mode = document.getElementById('mk-mode').value;
+    const intensity = document.getElementById('mk-int').value;
+    const framer = document.getElementById('mk-fr').value;
+    guarded(async () => {
+      const s = await post('/milker/start', {mode: mode, intensity: intensity, framer: framer});
+      render(s, '');
+    });
+  }
+  function milk() { guarded(async () => { render(await post('/milker/milk'), ''); }); }
+  function resist() { guarded(async () => { render(await post('/milker/resist'), ''); }); }
+  function stop() { guarded(async () => { const s = await post('/milker/stop'); render(s, s.verdict); }); }
+  render({{ state|tojson }}, '');
+</script>
+{% endblock %}

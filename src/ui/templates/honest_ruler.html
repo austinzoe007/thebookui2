@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Honest Ruler</h2>
+<p class="muted small">Lay it on the ruler. Honestly. The bull is drawn to the same scale — he runs
+  off the edge of the screen. Your own body is the only measuring you'll ever do here (it is never
+  taken from clips); enter it by hand.</p>
+
+<div class="card">
+  <input type="range" id="hr-his" min="1" max="12" step="0.5" value="5" style="width:60%"
+         oninput="document.getElementById('hr-his-v').textContent = this.value + '″'">
+  <span id="hr-his-v">5&Prime;</span>
+  <button class="opt" id="hr-go" onclick="measure()">Lay it on the ruler</button>
+  <div id="hr-compare" style="margin-top:.8rem"></div>
+</div>
+
+<script>
+  async function measure() {
+    const btn = document.getElementById('hr-go');
+    btn.disabled = true; // debounce the round-trip; re-enabled to re-measure
+    const his = document.getElementById('hr-his').value;
+    const fd = new FormData(); fd.append('his', his);
+    const c = await (await fetch('/honest-ruler/measure', {method: 'POST', body: fd})).json();
+    document.getElementById('hr-compare').innerHTML =
+      '<div>you: ' + c.his + '″</div>' +
+      '<div>him: ' + c.bull + '″ &nbsp; (' + c.deficit + '″ more — off the ruler)</div>' +
+      '<p style="font-style:italic;margin-top:.4rem">“' + c.line + '”</p>';
+    btn.disabled = false;
+  }
+</script>
+{% endblock %}

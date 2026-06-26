@@ -1,0 +1,30 @@
+# Local app state — NEVER commit. All runtime data lives here and a single delete removes it.
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Any media / generated assets (the clean repo ships no media)
+Media/
+media/
+*.mp4
+*.mov
+*.png
+*.jpg
+*.jpeg
+*.wav
+*.mp3
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

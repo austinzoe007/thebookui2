@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Casino</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='studbook.css') }}">
+  <style>body { padding: .5rem; } .casino { text-align: center; }</style>
+</head>
+<body>
+  <div class="casino huff">
+    {% include "_huff_slot.html" %}
+  </div>
+</body>
+</html>

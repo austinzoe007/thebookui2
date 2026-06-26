@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Watch &amp; Obey</h2>
+<p class="muted small">She won't let you look away. She tells you where to put your eyes — obey, keep
+  your gaze exactly where she wants it, and watching properly is what she lets you finish to. Look
+  away and you lose ground; do it three times and she sends you out. You only ever get to witness.</p>
+
+<div class="card" id="wo-card">
+  <div class="small" id="wo-status" style="margin-bottom:.3rem"></div>
+  <div style="background:#222;height:14px;border-radius:7px;overflow:hidden;margin-bottom:.5rem">
+    <div id="wo-bar" style="width:0;height:100%;background:#3a6"></div>
+  </div>
+  <p id="wo-cue" style="font-weight:bold;min-height:1.4em"></p>
+  <p id="wo-line" class="muted small" style="min-height:1.2em"></p>
+  <div id="wo-controls" style="margin-top:.5rem"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('wo-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#wo-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('wo-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+  function showStatus(s) {
+    document.getElementById('wo-status').textContent =
+      'arousal ' + pct(s.arousal) + ' · drifts ' + s.drifts + '/' + s.max_drifts +
+      ' · obeyed ' + s.obeyed;
+    document.getElementById('wo-bar').style.width = pct(s.arousal);
+  }
+  function targetButtons(targets) {
+    return (targets || []).map(t =>
+      '<button class="opt" onclick="look(\'' + t + '\')">' + t + '</button>').join(' ');
+  }
+  async function nextCue() {
+    const r = await post('/watch-obey/cue');
+    showStatus(r.state);
+    document.getElementById('wo-cue').textContent = r.cue.instruction;
+    setControls(targetButtons(r.cue.targets));
+  }
+  function start() {
+    guarded(async () => {
+      showStatus(await post('/watch-obey/start'));
+      document.getElementById('wo-line').textContent = '';
+      await nextCue();
+    });
+  }
+  function look(where) {
+    guarded(async () => {
+      const r = await post('/watch-obey/look', {where: where});
+      showStatus(r.state);
+      document.getElementById('wo-line').textContent = r.line;
+      if (r.status === 'running') {
+        await nextCue();
+      } else {
+        document.getElementById('wo-cue').textContent =
+          (r.status === 'granted' ? '✓ ' : '✕ ') + r.line;
+        setControls('<button class="opt" onclick="start()">Again</button>');
+      }
+    });
+  }
+  showStatus({{ state|tojson }});
+  setControls('<button class="opt" onclick="start()">Begin</button>');
+</script>
+{% endblock %}

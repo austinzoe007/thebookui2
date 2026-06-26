@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Devices — Stud Book{% endblock %}
+{% block content %}
+<h1>Devices <span class="muted small">— your synced stroker</span></h1>
+<p class="lede">Drive an Intiface/Buttplug toy (a synced stroker, a vibe). Install the client
+(<code>pip install buttplug</code>), run <strong>Intiface Central</strong>, pair your device, then
+Connect below. Until then everything stays dormant — nothing turns on without a device.</p>
+
+{% if msg %}<p class="task-result card">{{ msg }}</p>{% endif %}
+
+<div class="card">
+  <p><strong>Status</strong></p>
+  <ul class="muted small">
+    <li>Client installed: {{ "yes" if toy.available else "no — pip install buttplug" }}</li>
+    <li>Connected: {{ "yes" if toy.connected else "no" }}</li>
+    <li>Device: {{ toy.device or "—" }}</li>
+  </ul>
+  <div class="task-controls">
+    <form method="post" action="{{ url_for('devices_toy_connect') }}">
+      <button class="opt nut" type="submit">Connect</button>
+    </form>
+    <form method="post" action="{{ url_for('devices_toy_test') }}">
+      <button class="opt" type="submit">✦ Test buzz</button>
+    </form>
+    <form method="post" action="{{ url_for('devices_toy_stop') }}">
+      <button class="opt" type="submit">Stop</button>
+    </form>
+  </div>
+  <p class="muted small">Test buzz runs a gentle vibration so you can confirm the link — Stop cuts it.
+  Driving the toy from <code>drive_*</code> tasks during a session is the next step.</p>
+</div>
+
+<div class="card">
+  <p><strong>Arousal — manual source</strong>
+    <span class="muted small">({{ sensor.mode }}{{ " · live" if sensor.available else "" }})</span></p>
+  {% if sensor.manual %}
+  <label>How worked up are you right now?<br>
+    <input type="range" min="0" max="100" value="0" id="arousal" style="width:100%"
+           oninput="document.getElementById('aval').textContent=this.value+'%'"
+           onchange="fetch('{{ url_for('devices_arousal') }}',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'v='+this.value})">
+    <span id="aval" class="muted small">0%</span>
+  </label>
+  <p class="muted small">Nudge this during a session — the engine reads it as your live arousal.</p>
+  {% else %}
+  <p class="muted small">Set <code>STUDBOOK_SENSOR=manual</code> (env) to enable the live slider —
+  default is capture-off. The BITalino drops in with <code>STUDBOOK_SENSOR=bitalino</code>.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Live Reporting</h2>
+<p class="muted small">She's out — two streets over, not far — and your phone keeps buzzing. Each
+  photo arrives <b>locked</b>: pay to unlock it, or skip and save your credits (but it's gone for
+  good, and some are decoys). Between photos you can <b>reply</b> — what you text back changes how
+  much she shares and how far the night goes. She's coming home to you. Leave the light on.</p>
+
+<div class="card" id="lr-card">
+  <div class="small" id="lr-status" style="margin-bottom:.4rem"></div>
+  <div id="lr-thread" style="min-height:3em;display:flex;flex-direction:column;gap:.35rem"></div>
+  <p id="lr-line" class="muted small" style="min-height:1.2em;margin-top:.4rem"></p>
+  <div id="lr-controls" style="margin-top:.4rem"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('lr-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#lr-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('lr-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+  function bubble(text, cls) {
+    const el = document.createElement('div');
+    el.className = 'small ' + (cls || '');
+    el.style.padding = '.3rem .5rem';
+    el.style.borderRadius = '.5rem';
+    el.style.background = cls === 'nut' ? 'rgba(180,60,90,.18)' : 'rgba(255,255,255,.06)';
+    el.textContent = text;
+    document.getElementById('lr-thread').appendChild(el);
+  }
+  function showStatus(s) {
+    document.getElementById('lr-status').textContent =
+      s.reporter + ' · photo ' + Math.min(s.index + 1, s.total) + '/' + s.total +
+      ' · seen ' + s.seen + ' · spent ' + s.bled + ' · credits ' + s.balance +
+      ' · escalation ' + pct(s.escalation);
+  }
+  function controls(feed) {
+    if (feed.done) {
+      setControls('<button class="opt" onclick="start()">A new night</button>');
+      return;
+    }
+    let html = '<button class="opt nut" onclick="unlock()">Unlock (' + feed.cost + 'cr)</button> ' +
+               '<button class="opt" onclick="skip()">Skip</button>';
+    if (feed.can_reply) {
+      html += ' &nbsp; <button class="opt" onclick="reply(\'encourage\')">Encourage</button> ' +
+              '<button class="opt" onclick="reply(\'jealous\')">Jealous</button> ' +
+              '<button class="opt" onclick="reply(\'beg\')">Beg</button>';
+    }
+    setControls(html);
+  }
+  function render(feed, state, line) {
+    showStatus(state);
+    if (line !== undefined) document.getElementById('lr-line').textContent = line;
+    if (feed.done) document.getElementById('lr-line').textContent = state.verdict;
+    controls(feed);
+  }
+  function start() {
+    guarded(async () => {
+      const r = await post('/reporting/start');
+      document.getElementById('lr-thread').innerHTML = '';
+      document.getElementById('lr-line').textContent = '';
+      render(r.feed, r.state);
+    });
+  }
+  function unlock() {
+    guarded(async () => {
+      const r = await post('/reporting/unlock');
+      if (r.result.ok && r.result.caption) {
+        bubble((r.result.decoy ? '🚫 ' : '📷 ') + r.result.caption, r.result.decoy ? '' : 'nut');
+      }
+      render(r.feed, r.state, r.result.ok ? '' : r.result.line);
+    });
+  }
+  function skip() {
+    guarded(async () => {
+      const r = await post('/reporting/skip');
+      bubble('— skipped —', '');
+      render(r.feed, r.state, r.result.line || '');
+    });
+  }
+  function reply(tone) {
+    guarded(async () => {
+      const r = await post('/reporting/reply', {tone: tone});
+      if (r.result.ok) bubble('↩ ' + r.result.line, '');
+      render(r.feed, r.state, r.result.ok ? '' : r.result.line);
+    });
+  }
+  render({{ feed|tojson }}, {{ state|tojson }}, '');
+</script>
+{% endblock %}

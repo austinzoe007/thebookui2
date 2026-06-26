@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Craps — Game Night</h2>
+<p class="muted small">Game night with the guys. The shooter is a <b>bull</b>; the women are on the
+  table. You bet the <b>pass line</b> on his run — you never shoot. <b>Make the point</b> and he
+  breeds her (your bet pays). <b>Seven-out</b> and his run ends — the dice, and her, pass to the next
+  bull. A hot streak and the room piles on. Bets are credits (findom is fictional).</p>
+
+<div class="card" id="cr-card">
+  <div class="small" id="cr-status" style="margin-bottom:.4rem"></div>
+  <div id="cr-dice" style="font-size:1.4rem;margin:.3rem 0">🎲 🎲</div>
+  <p id="cr-line" style="min-height:1.4em;margin:.4rem 0"></p>
+  <div id="cr-controls"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('cr-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#cr-card button, #cr-card input').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('cr-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function showStatus(s) {
+    let txt = 'shooter ' + s.shooter + ' · on the table ' + s.woman + ' · ' + s.phase;
+    if (s.point) txt += ' (point ' + s.point + ')';
+    txt += ' · pass bet ' + s.bet + ' · hot ' + s.hot + ' · breeds ' + s.breeds +
+           ' · credits ' + s.balance;
+    document.getElementById('cr-status').textContent = txt;
+    if (s.last_roll) document.getElementById('cr-dice').textContent =
+      '🎲 ' + s.last_roll[0] + ' 🎲 ' + s.last_roll[1] + ' = ' + (s.last_roll[0] + s.last_roll[1]);
+  }
+  function controls(s) {
+    let html = '';
+    if (s.phase === 'comeout') {
+      html += 'bet <input id="cr-amt" type="number" value="20" min="1" style="width:5em"> ' +
+              '<button class="opt" onclick="place()">Pass-line bet</button> ';
+    }
+    html += '<button class="opt nut" onclick="roll()">Roll the dice</button> ' +
+            '<button class="opt" onclick="start()">New game night</button>';
+    setControls(html);
+  }
+  function render(s, line) {
+    showStatus(s);
+    if (line) document.getElementById('cr-line').textContent = line;
+    else if (s.line) document.getElementById('cr-line').textContent = s.line;
+    document.getElementById('cr-line').className = s.outcome === 'point_made'
+      || s.outcome === 'natural' ? 'nut' : '';
+    controls(s);
+  }
+  function place() {
+    const amt = document.getElementById('cr-amt').value;
+    guarded(async () => {
+      const r = await post('/craps/place', {amount: amt});
+      render(r.state, r.ok ? 'Pass-line bet down. Roll, bull.' : r.line);
+    });
+  }
+  function roll() { guarded(async () => { const r = await post('/craps/roll'); render(r.state, r.line); }); }
+  function start() {
+    guarded(async () => { const s = await post('/craps/start'); render(s, 'New game night. Shooter up.'); });
+  }
+  render({{ state|tojson }}, '');
+</script>
+{% endblock %}

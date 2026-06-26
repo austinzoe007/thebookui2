@@ -1,0 +1,227 @@
+{# Reusable Huff & Puff slot — included by casino.html (full page) and casino_embed.html (iframe,
+   for the inline session Casino mode). Needs context: images, jackpots, balance. #}
+<div class="jackpot-meters">
+  {% for key, val in jackpots.items() %}
+  <div class="jp jp-{{ key }}"><span class="jp-name">{{ key|upper }}</span>
+    <span class="jp-val" id="jp-{{ key }}">{{ val }}</span></div>
+  {% endfor %}
+</div>
+
+{% if bulls %}
+<div class="bull-pick">themed to
+  <select onchange="location.search = this.value ? '?bull=' + this.value : ''">
+    <option value="">— any bull —</option>
+    {% for b in bulls %}
+    <option value="{{ b.id }}" {{ 'selected' if b.id == selected_bull else '' }}>{{ b.display_name }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% endif %}
+
+<div class="balance">{{ balance }} <span class="cr">credits</span></div>
+
+<div id="grid" class="huff-grid"></div>
+<div id="wintype" class="wintype"></div>
+<p class="spin-msg" id="msg">Pull the lever. Land 6 hard hats to build.</p>
+{% if findom %}<p class="findom-line" id="findom-line" title="bled to the bulls">{{ findom.line }}</p>{% endif %}
+
+<div class="spinbar">
+  <label>bet
+    <select id="bet">
+      <option>20</option><option>40</option><option>60</option><option>100</option>
+    </select>
+  </label>
+  <button id="spin-btn" class="spin" onclick="huff.spin()">SPIN</button>
+</div>
+
+<div id="feature" class="feature-overlay" onclick="this.classList.remove('show')"></div>
+
+<script>
+const IMAGES = {{ images|tojson }};
+const CROPS = {{ crops|tojson }};
+const REELS = 5, ROWS = 3;
+const GLYPH = {wild: '💫', hardhat: '🍆', buzzsaw: '🪚', her: '💋', him: '🐂',
+               fucking: '🔥', blowjob: '👄', handjob: '✋'};
+const BAG = ['fucking','blowjob','handjob','her','him','wild','hardhat','buzzsaw'];
+
+function cellHTML(sym) {
+  if (IMAGES[sym]) {
+    const b = CROPS[sym]; // zoom to the characteristic when we have a box
+    const src = b ? `/moment/${IMAGES[sym]}/crop?x1=${b[0]}&y1=${b[1]}&x2=${b[2]}&y2=${b[3]}`
+                  : `/moment/${IMAGES[sym]}/keyframe`;
+    return `<img src="${src}" alt="${sym}">`;
+  }
+  return `<span class="g g-${sym}">${GLYPH[sym] || sym}</span>`;
+}
+function buildGrid() {
+  const g = document.getElementById('grid');
+  g.innerHTML = '';
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < REELS; c++) {
+      const d = document.createElement('div');
+      d.className = 'cell'; d.id = `cell-${c}-${r}`;
+      d.innerHTML = cellHTML(BAG[(c + r) % BAG.length]);
+      g.appendChild(d);
+    }
+}
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+
+const AC = window.AudioContext || window.webkitAudioContext;
+let actx = null;
+function ac() { return actx || (actx = new AC()); }
+function tone(freq, dur, type = 'square', vol = 0.15) {
+  const a = ac(), o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.value = freq; o.connect(g); g.connect(a.destination);
+  g.gain.setValueAtTime(vol, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
+  o.start(); o.stop(a.currentTime + dur);
+}
+const click = () => tone(220 + Math.random() * 80, 0.05, 'square', 0.08);
+const coin = () => tone(880, 0.08, 'triangle', 0.12);
+function fanfare() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'sawtooth', 0.18), i * 90)); }
+
+const huff = (function () {
+  let busy = false;
+  const cell = (c, r) => document.getElementById(`cell-${c}-${r}`);
+
+  async function spinReels(grid, hardhats) {
+    const nearMiss = hardhats === 5;
+    const spinners = [];
+    for (let c = 0; c < REELS; c++) {
+      spinners[c] = setInterval(() => {
+        for (let r = 0; r < ROWS; r++)
+          cell(c, r).innerHTML = cellHTML(BAG[Math.floor(Math.random() * BAG.length)]);
+      }, 60);
+    }
+    for (let c = 0; c < REELS; c++) {
+      const extra = (nearMiss && c >= REELS - 2) ? 520 : 0;
+      await sleep(360 + c * 200 + extra);
+      clearInterval(spinners[c]);
+      for (let r = 0; r < ROWS; r++) {
+        cell(c, r).innerHTML = cellHTML(grid[c][r]);
+        if (grid[c][r] === 'hardhat' || grid[c][r] === 'buzzsaw') cell(c, r).classList.add('scatter');
+      }
+      click();
+    }
+  }
+  function flashWins(ways) {
+    ways.forEach(w => { for (let c = 0; c < w.length; c++)
+      for (let r = 0; r < ROWS; r++) cell(c, r).classList.add('win'); });
+  }
+  function markSymbol(key, cls) {
+    for (let c = 0; c < REELS; c++) for (let r = 0; r < ROWS; r++)
+      if (gridNow[c][r] === key) cell(c, r).classList.add(cls);
+  }
+  function banner(text, cls) {
+    const b = document.getElementById('wintype');
+    b.textContent = text; b.className = 'wintype show ' + cls;
+    setTimeout(() => b.classList.remove('show'), 1600);
+  }
+  function clearMarks() {
+    document.getElementById('wintype').className = 'wintype';
+    for (let c = 0; c < REELS; c++) for (let r = 0; r < ROWS; r++)
+      cell(c, r).classList.remove('win', 'scatter', 'build', 'wheelmark');
+  }
+  let gridNow = [];
+
+  const FEATURE_TITLE = {
+    freespins: 'HARD HATS — BUILDING ON HER', buzzsaw: 'BUZZ SAW — SWEEPING THE ROWS',
+    megahat: 'MEGA HAT', mansions: 'MANSIONS — BRICK BY BRICK',
+  };
+  async function playFeature(feat) {
+    const ov = document.getElementById('feature');
+    const rows = feat.rows;
+    const title = (feat.super ? 'SUPER ' : '') + (FEATURE_TITLE[feat.kind] || 'FEATURE');
+    ov.className = 'feature-overlay show';
+    ov.innerHTML = `<div class="feature-card"><h2>${title}</h2>
+      <div id="fgrid" class="huff-grid build" style="grid-template-columns:repeat(${REELS},1fr)"></div>
+      <p id="fmsg" class="muted"></p></div>`;
+    const fg = document.getElementById('fgrid'), fcell = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < REELS; c++) {
+      const d = document.createElement('div'); d.className = 'cell'; fg.appendChild(d);
+      (fcell[c] = fcell[c] || [])[r] = d;
+    }
+    const FRAME = {1: '🌾', 2: '🪵', 3: '🧱'};
+    for (let i = 0; i < feat.spins.length; i++) {
+      const sp = feat.spins[i];
+      document.getElementById('fmsg').textContent =
+        `spin ${i + 1}/${feat.spins.length} · ${sp.note}` + (sp.retrigger ? ' +1!' : '');
+      for (let c = 0; c < REELS; c++) for (let r = 0; r < rows; r++) {
+        const lvl = sp.frames[c][r];
+        fcell[c][r].textContent = lvl ? FRAME[lvl] : '';
+        fcell[c][r].className = 'cell' + (lvl ? ' framed f' + lvl : '');
+      }
+      click();
+      await sleep(600);
+    }
+    document.getElementById('fmsg').textContent = 'the houses reveal...';
+    await sleep(400);
+    for (const h of feat.houses) {
+      const d = fcell[h.col][h.row];
+      d.className = 'cell house h-' + h.kind;
+      d.textContent = h.jackpot ? h.jackpot.toUpperCase() : '🏠';
+      coin(); await sleep(150);
+    }
+    document.getElementById('fmsg').textContent = `houses paid +${feat.total}`;
+    await sleep(1400);
+    ov.classList.remove('show');
+  }
+
+  async function playWheel(w) {
+    const ov = document.getElementById('feature');
+    ov.className = 'feature-overlay show';
+    ov.innerHTML = `<div class="feature-card"><h2>${w.upgrade ? 'UPGRADE WHEEL' : 'THE WHEEL'}</h2>
+      <div class="wheel spinning" id="wheel">🎡</div><p id="wmsg" class="muted">spinning...</p></div>`;
+    await sleep(1800);
+    document.getElementById('wmsg').textContent = w.feature
+      ? (w.upgrade ? 'SUPER ' : '') + w.segment.toUpperCase()
+      : w.segment.toUpperCase() + ' JACKPOT';
+    fanfare(); await sleep(1200);
+    ov.classList.remove('show');
+    if (w.feature) await playFeature(w.feature);
+  }
+
+  async function bigWin(amount, jackpot) {
+    const ov = document.getElementById('feature');
+    ov.className = 'feature-overlay show big';
+    ov.innerHTML = `<div class="feature-card"><h2 class="bw">${jackpot ? jackpot.toUpperCase() + ' JACKPOT' : 'BIG WIN'}</h2>
+      <div class="bw-amount" id="bwamt">0</div></div>`;
+    fanfare();
+    const el = document.getElementById('bwamt'), steps = 28;
+    for (let i = 1; i <= steps; i++) { el.textContent = Math.round(amount * i / steps); coin(); await sleep(45); }
+    await sleep(1100); ov.classList.remove('show');
+  }
+
+  async function spin() {
+    if (busy) return;
+    busy = true; document.getElementById('spin-btn').disabled = true; clearMarks();
+    const fd = new FormData(); fd.append('bet', document.getElementById('bet').value);
+    const d = await (await fetch('/casino/spin', {method: 'POST', body: fd})).json();
+    if (!d.ok) { document.getElementById('msg').textContent = d.message;
+      busy = false; document.getElementById('spin-btn').disabled = false; return; }
+    const res = d.result;
+    gridNow = res.grid;
+    await spinReels(res.grid, res.hardhats);
+    document.getElementById('msg').textContent = d.message;
+    document.querySelector('.balance').firstChild.textContent = d.balance + ' ';
+    const fl = document.getElementById('findom-line'); if (fl && d.findom) fl.textContent = d.findom;
+    // signal the WIN TYPE on the reels before the feature plays
+    if (res.hardhats >= 6) { markSymbol('hardhat', 'build'); banner('🏠 HARD HATS — BUILD ON HER', 'build'); await sleep(1100); }
+    else if (res.buzzsaws >= 3) { markSymbol('buzzsaw', 'wheelmark'); banner('🎡 BUZZ SAW — THE WHEEL', 'wheel'); await sleep(1100); }
+    else if (res.ways_wins.length) { flashWins(res.ways_wins); banner('LINE WIN +' + res.base_win, 'ways'); }
+    // addiction mechanics (G6): the near-miss tease, the loss-disguised-as-win celebration, the chase
+    if (d.near_miss) banner('SO CLOSE — one short', 'near');
+    else if (d.ldw) banner('✦ WINNER +' + d.win + ' ✦', 'ways'); // celebrated even though win < bet
+    if (d.chase) document.getElementById('msg').textContent = d.chase;
+    if (res.free_spins) await playFeature(res.free_spins);
+    if (res.wheel) await playWheel(res.wheel);
+    if (d.win >= res.base_win && d.win >= 20 * 15) await bigWin(d.win, d.top_jackpot);
+    if (d.top_jackpot === 'grand' && d.jackpot_moment_id && typeof flashReveal === 'function')
+      setTimeout(flashReveal, 600);
+    busy = false; document.getElementById('spin-btn').disabled = false;
+  }
+  return {spin};
+})();
+
+buildGrid();
+</script>

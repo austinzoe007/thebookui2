@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Casino — Stud Book{% endblock %}
+{% block content %}
+<div class="casino huff">
+  <h1 class="casino-title">HUFF &amp; PUFF</h1>
+  <p class="muted small">The bull's the Big Bad Wolf. Collect hard hats, watch him build houses on
+    her — and blow your bankroll down. The house always wins.</p>
+
+  {% include "_huff_slot.html" %}
+
+  <section class="card knees">
+    <h2>Earn on your knees</h2>
+    {% if mantra %}
+      <p class="mantra-line">{{ mantra }}</p>
+      <form method="post" action="{{ url_for('casino_mantra_submit') }}">
+        <input type="text" name="typed" placeholder="type it exactly..." autocomplete="off"
+               style="width:100%;padding:.6rem;background:#0c0d10;border:1px solid var(--line);color:var(--ink);border-radius:5px">
+        <button type="submit" class="opt">Submit</button>
+      </form>
+      {% if mantra_result %}
+      <p class="muted small">accuracy {{ '%.0f'|format(mantra_result.accuracy * 100) }}% &middot;
+        earned +{{ mantra_result.earned }}</p>
+      {% endif %}
+    {% else %}
+      <p class="muted">Down bad? Submit for credits.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('casino_mantra') }}">
+      <button type="submit" class="opt">{{ 'New line' if mantra else 'Give me a line' }}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

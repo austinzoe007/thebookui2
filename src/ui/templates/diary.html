@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Diary You Weren't Meant to Read</h2>
+<p class="muted small">Pay to open an entry. Read what she gave someone else — in her own voice — then
+  say it back, word for word, until it's yours.</p>
+
+<div class="card">
+  <div id="diary-state" class="muted small">
+    {{ state.opened }} read · next entry costs <strong>{{ state.cost }}</strong> · balance {{ state.balance }}
+  </div>
+  <button class="opt" onclick="openEntry()">Open the next entry</button>
+</div>
+
+<div class="card" id="entry-card" style="display:none">
+  <p class="diary-confession" id="confession" style="font-style:italic"></p>
+  <audio id="diary-voice" controls style="width:100%"></audio>
+  <div style="margin-top:.5rem">
+    <label class="muted small">Say it back, word for word:</label>
+    <textarea id="recite-input" rows="2" style="width:100%"></textarea>
+    <button class="opt" onclick="recite()">Recite</button>
+    <span id="recite-result" class="muted small"></span>
+  </div>
+</div>
+
+<script>
+  let confessionLine = '';
+  function showState(s) {
+    document.getElementById('diary-state').innerHTML =
+      s.opened + ' read · next entry costs <strong>' + s.cost + '</strong> · balance ' + s.balance;
+  }
+  async function openEntry() {
+    const r = await (await fetch('/diary/open', {method: 'POST'})).json();
+    if (r.state) showState(r.state);
+    if (!r.ok) {
+      document.getElementById('recite-result').textContent = '';
+      document.getElementById('diary-state').textContent += (r.reason === 'broke'
+        ? " — you can't afford it." : " — nothing to open (her voice isn't available).");
+      return;
+    }
+    confessionLine = r.text;
+    document.getElementById('entry-card').style.display = '';
+    document.getElementById('confession').textContent = r.text;
+    const v = document.getElementById('diary-voice');
+    if (r.audio_url) { v.src = r.audio_url + '?t=' + r.opened; v.style.display = ''; }
+    else { v.style.display = 'none'; }
+    document.getElementById('recite-input').value = '';
+    document.getElementById('recite-result').textContent = '';
+  }
+  async function recite() {
+    const fd = new FormData();
+    fd.append('line', confessionLine);
+    fd.append('typed', document.getElementById('recite-input').value);
+    const r = await (await fetch('/diary/recite', {method: 'POST', body: fd})).json();
+    document.getElementById('recite-result').textContent =
+      'accuracy ' + Math.round((r.accuracy || 0) * 100) + '% — it sinks in a little deeper.';
+  }
+</script>
+{% endblock %}

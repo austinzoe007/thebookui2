@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Accepted World</h2>
+<p class="muted small">Everyone knows, and everyone's fine with it — that's the whole point. Move
+  through the scenes where your place is made plain. Accept it gracefully and you sink faster into it,
+  but accepting is the only thing that feels good. Resist and you're exposed anyway, just bitter.</p>
+
+<div class="card" id="aw-card">
+  <div class="small" id="aw-status" style="margin-bottom:.4rem"></div>
+  <p id="aw-scene" style="min-height:2.4em"></p>
+  <p id="aw-line" class="muted small" style="min-height:1.2em"></p>
+  <div id="aw-controls" style="margin-top:.5rem"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('aw-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#aw-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('aw-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+  function showStatus(s) {
+    document.getElementById('aw-status').textContent =
+      'your standing ' + pct(s.standing) + ' · her standing ' + pct(s.her) +
+      ' · embrace ' + pct(s.embrace) +
+      ' · scene ' + Math.min(s.index + 1, s.total) + '/' + s.total;
+  }
+  function showScene(scene, state) {
+    if (scene && scene.done) {
+      document.getElementById('aw-scene').textContent = state.verdict;
+      setControls('<button class="opt" onclick="start()">Again, another season</button>');
+    } else if (scene && scene.scene) {
+      document.getElementById('aw-scene').textContent = scene.scene;
+      setControls('<button class="opt nut" onclick="choose(\'accept\')">Accept it</button> ' +
+                  '<button class="opt" onclick="choose(\'resist\')">Resist</button>');
+    }
+  }
+  function start() {
+    guarded(async () => {
+      const r = await post('/accepted/start');
+      showStatus(r.state);
+      document.getElementById('aw-line').textContent = '';
+      showScene(r.scene, r.state);
+    });
+  }
+  function choose(which) {
+    guarded(async () => {
+      const r = await post('/accepted/' + which);
+      showStatus(r.state);
+      document.getElementById('aw-line').textContent = r.result.line;
+      showScene(r.scene, r.state);
+    });
+  }
+  showStatus({{ state|tojson }});
+  showScene({{ scene|tojson }}, {{ state|tojson }});
+</script>
+{% endblock %}

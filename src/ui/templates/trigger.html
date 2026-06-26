@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Trigger — Stud Book{% endblock %}
+{% block content %}
+<h1>Trained trigger</h1>
+<p class="lede">A word that compels you. Set it, then drill the reflex — the word pairs with the
+headspace, the reflex makes you recite. It strengthens every time.</p>
+
+<section class="card">
+  <h2>Your word</h2>
+  <p>Current: <b class="who">{{ word }}</b></p>
+  <form method="post" action="{{ url_for('trigger_set') }}">
+    <input type="text" name="word" value="{{ word }}" autocomplete="off"
+           style="padding:.5rem;background:#0c0d10;border:1px solid var(--line);color:var(--ink);border-radius:5px">
+    <button type="submit" class="opt">Set</button>
+  </form>
+  <p><button type="button" class="opt" onclick="flashTrigger()">Flash it</button></p>
+</section>
+
+<section class="card">
+  <h2>Drill the reflex</h2>
+  {% if fired %}
+    <p class="who" style="font-size:1.6rem;letter-spacing:.1em">{{ fired.word|upper }}</p>
+    <p class="mantra-line">{{ fired.line }}</p>
+    <form method="post" action="{{ url_for('trigger_submit') }}">
+      <input type="text" name="typed" placeholder="type it..." autocomplete="off"
+             style="width:100%;padding:.6rem;background:#0c0d10;border:1px solid var(--line);color:var(--ink);border-radius:5px">
+      <button type="submit" class="opt">Recite</button>
+    </form>
+    {% if result %}<p class="muted small">accuracy {{ '%.0f'|format(result.accuracy*100) }}% &middot; +{{ result.earned }}</p>{% endif %}
+  {% else %}
+    <p class="muted">Fire the trigger to get your reflex line.</p>
+  {% endif %}
+  <form method="post" action="{{ url_for('trigger_fire') }}"><button type="submit" class="opt nut">Fire trigger</button></form>
+</section>
+{% endblock %}

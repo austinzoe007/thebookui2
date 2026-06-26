@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>The Corruption</h2>
+<p class="muted small">A resistant friend. You don't hook her — the bull does — but you build the
+  door she walks through. Each lever exploits a gap <b>you</b> left: the more you neglected an axis
+  (attention, passion, security), the harder that lever lands. Pushing raises her <b>suspicion</b>;
+  too much and she sees your hand and leaves. <b>Cover</b> to bleed it. Wear her resistance to zero
+  and it's her first time — the point of no return. Then you fund the supply that keeps her.</p>
+
+<div class="card" id="co-card">
+  <div class="small" id="co-status" style="margin-bottom:.4rem"></div>
+  <div style="display:flex;gap:1rem;flex-wrap:wrap;margin:.3rem 0">
+    <div class="small">her resistance
+      <div style="height:10px;width:160px;background:rgba(255,255,255,.08);border-radius:5px">
+        <div id="co-res" style="height:100%;width:100%;background:rgba(120,160,90,.7);border-radius:5px">
+        </div></div></div>
+    <div class="small">her suspicion
+      <div style="height:10px;width:160px;background:rgba(255,255,255,.08);border-radius:5px">
+        <div id="co-sus" style="height:100%;width:0%;background:rgba(200,140,60,.8);border-radius:5px">
+        </div></div></div>
+  </div>
+  <p id="co-line" style="min-height:1.6em;margin:.4rem 0"></p>
+  <div id="co-controls"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#co-card button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('co-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+  function showStatus(s) {
+    document.getElementById('co-status').textContent =
+      'phase ' + s.phase + ' · ' + s.stage +
+      (s.phase === 'supply' ? ' · supply ' + s.supplied + '/' + s.supply_needed : '');
+    document.getElementById('co-res').style.width = pct(s.resistance);
+    document.getElementById('co-sus').style.width = pct(s.suspicion);
+  }
+  function controls(levers, s) {
+    if (s.status !== 'running') {
+      document.getElementById('co-controls').innerHTML =
+        '<button class="opt" onclick="start()">Again, another friend</button>';
+      return;
+    }
+    if (s.phase === 'supply') {
+      document.getElementById('co-controls').innerHTML =
+        '<button class="opt nut" onclick="act(\'supply\')">Fund the supply</button>';
+      return;
+    }
+    // phase 1: a lever per neglected axis (potency shown), plus cover
+    let html = levers.map(l =>
+      '<button class="opt" onclick="push(\'' + l.id + '\')">' + l.name +
+      ' <span class="small">(' + l.axis + ' neglect ' + pct(1 - l.neglect) +
+      ' → potency ' + l.potency + ')</span></button> ').join('');
+    html += '<button class="opt" onclick="act(\'cover\')">Cover your tracks</button>';
+    document.getElementById('co-controls').innerHTML = html;
+  }
+  let LEVERS = []; // cached so cover/supply (which don't return levers) can still re-render
+  function render(levers, s, line) {
+    if (levers) LEVERS = levers;
+    showStatus(s);
+    if (line) document.getElementById('co-line').textContent = line;
+    else if (s.line) document.getElementById('co-line').textContent = s.line;
+    document.getElementById('co-line').className =
+      (s.status === 'bonded' || s.first_time) ? 'nut' : '';
+    controls(LEVERS, s);
+  }
+  function start() {
+    guarded(async () => {
+      const r = await post('/corruption/start');
+      render(r.levers, r.state, 'She trusts you — no idea what the gaps you left will cost her.');
+    });
+  }
+  function push(lever) {
+    guarded(async () => {
+      const r = await post('/corruption/push', {lever: lever});
+      render(r.levers, r.state, r.result.ok ? '' : r.result.line);
+    });
+  }
+  function act(which) {
+    guarded(async () => {
+      const r = await post('/corruption/' + which);
+      render(null, r.state, r.result.ok ? '' : r.result.line);
+    });
+  }
+  render({{ levers|tojson }}, {{ state|tojson }}, '');
+</script>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 id="fl-title">The Management Floor</h2>
+<p class="muted small" id="fl-blurb">One floor, three nights. Demands pile up and boil over — service
+  them before they do. You run everything; you get nothing. Pick a night:</p>
+
+<div class="card">
+  <div id="fl-settings" style="margin-bottom:.5rem">
+    <button class="opt" onclick="start('gangbang')">Fluff the Queue</button>
+    <button class="opt" onclick="start('household')">Free-Use Day</button>
+    <button class="opt" onclick="start('party')">The Party</button>
+  </div>
+  <div class="small" id="fl-status" style="margin-bottom:.4rem"></div>
+  <div id="fl-queue" style="display:flex;flex-direction:column;gap:.35rem"></div>
+  <p id="fl-end" style="font-style:italic;margin-top:.6rem"></p>
+</div>
+
+<script>
+  let timer = null;
+  const TICK_MS = 850;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+  function setStatus(s) {
+    document.getElementById('fl-title').textContent = s.title;
+    document.getElementById('fl-status').textContent =
+      'served ' + s.served + '/' + s.target + ' · strikes ' + s.strikes + '/' + s.max_strikes +
+      ' · tick ' + s.tick;
+  }
+  function renderQueue(s) {
+    const q = document.getElementById('fl-queue');
+    q.innerHTML = '';
+    (s.queue || []).forEach(d => {
+      const pct = Math.round((d.patience || 0) * 100);
+      const hot = pct >= 70 ? '#c0392b' : (pct >= 40 ? '#b8860b' : '#3a6');
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:.5rem';
+      row.innerHTML =
+        '<span style="width:11em;flex:none">' + d.kind + '</span>' +
+        '<div style="flex:1;background:#222;height:14px;border-radius:7px;overflow:hidden">' +
+        '<div style="width:' + pct + '%;height:100%;background:' + hot + '"></div></div>' +
+        '<button class="opt" style="flex:none" onclick="serve(' + d.id + ')">' + s.serve + '</button>';
+      q.appendChild(row);
+    });
+  }
+  function render(s) { setStatus(s); renderQueue(s); }
+  function endNight(s) {
+    stopTimer();
+    document.getElementById('fl-queue').innerHTML = '';
+    document.getElementById('fl-end').textContent =
+      s.status === 'won' ? s.win : (s.status === 'lost' ? s.lose : '');
+  }
+  async function start(setting) {
+    stopTimer();
+    document.getElementById('fl-end').textContent = '';
+    const s = await post('/floor/start', {setting: setting});
+    document.getElementById('fl-blurb').textContent = s.blurb;
+    render(s);
+    timer = setInterval(tickOnce, TICK_MS); // the real-time pressure
+  }
+  async function tickOnce() {
+    const r = await post('/floor/tick');
+    render(r.state);
+    if (r.state.status !== 'running') { endNight(r.state); }
+  }
+  async function serve(id) {
+    const r = await post('/floor/serve', {id: id});
+    render(r.state);
+    if (r.state.status !== 'running') { endNight(r.state); }
+  }
+</script>
+{% endblock %}

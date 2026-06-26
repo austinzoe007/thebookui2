@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Roulette — Stud Book{% endblock %}
+{% block content %}
+<div class="casino">
+  <h1>Fap Roulette</h1>
+  <p class="muted small">Roll the dice. Do what it says — to her.</p>
+
+  {% if roll %}
+  <div class="balance" style="font-size:1.8rem;line-height:1.4">{{ roll.line }}</div>
+  {% else %}
+  <p class="muted">Pull the lever.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('roulette_roll') }}" style="margin-top:1rem">
+    <button type="submit" class="spin">ROLL</button>
+  </form>
+</div>
+{% endblock %}

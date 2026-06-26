@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Rent</h2>
+<p class="muted small">She rents a room. On paper you're the landlord — in practice you pay her, fund
+  her bull, buy her favor, and the scraps she grants keep you paying. Make the money last: invest
+  favor to soften the rent, edge to earn (you can only edge so much), and never come up short twice.
+  Every credit is in-app — this is a game.</p>
+
+<div class="card" id="rent-card">
+  <div class="small" style="margin-bottom:.4rem">
+    cycle <b id="r-cycle">–</b> ·
+    balance <b id="r-balance">–</b> ·
+    rent due <b id="r-demand">–</b> ·
+    favor <b id="r-favor">–</b> (<span id="r-discount">0</span>% off) ·
+    edges left <b id="r-labor">–</b> ·
+    bled <b id="r-bled">0</b> ·
+    sustained <b id="r-sustained">0</b>
+  </div>
+  <p id="r-line" style="font-style:italic;min-height:1.4em"></p>
+  <p class="muted small" id="r-verdict"></p>
+  <div id="rent-controls" style="margin-top:.5rem"></div>
+</div>
+
+<script>
+  function setControls(html) { document.getElementById('rent-controls').innerHTML = html; }
+  function showState(s) {
+    document.getElementById('r-cycle').textContent = s.cycle;
+    document.getElementById('r-balance').textContent = s.balance;
+    document.getElementById('r-demand').textContent = s.demand;
+    document.getElementById('r-favor').textContent = s.favor;
+    document.getElementById('r-discount').textContent = Math.round((s.discount || 0) * 100);
+    document.getElementById('r-labor').textContent = s.labor_left;
+    document.getElementById('r-bled').textContent = s.bled;
+    document.getElementById('r-sustained').textContent = s.sustained;
+    document.getElementById('r-line').textContent = s.line || '';
+  }
+  async function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return (await fetch(url, {method: 'POST', body: fd})).json();
+  }
+  function amount() {
+    return Math.max(0, parseInt(document.getElementById('r-amt').value || '0', 10) || 0);
+  }
+  function controls() {
+    setControls(
+      '<button class="opt" onclick="act(\'labor\')">Edge for her (+earn)</button> ' +
+      '<input id="r-amt" type="number" min="0" value="100" style="width:5em"> ' +
+      '<button class="opt" onclick="spend(\'favor\')">Buy favor</button> ' +
+      '<button class="opt" onclick="spend(\'tribute\')">Tribute the bull</button> ' +
+      '<button class="opt" onclick="spend(\'self\')">Treat yourself</button> ' +
+      '<button class="opt nut" onclick="closeCycle()">Close the cycle</button>');
+  }
+  let busy = false; // single-flight: debounce every action
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#rent-controls button').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) { // disable during the round-trip; recover on error
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      document.getElementById('r-verdict').textContent = 'Connection hiccup — try that again.';
+    } finally {
+      setBusy(false); // re-enable whatever controls are showing now
+    }
+  }
+  function start() {
+    guarded(async () => {
+      const s = await post('/rent/start');
+      showState(s);
+      document.getElementById('r-verdict').textContent = '';
+      controls();
+    });
+  }
+  function act(kind) { // labor — buttons disabled mid-flight; input kept
+    guarded(async () => showState(await post('/rent/' + kind)));
+  }
+  function spend(kind) { // favor/tribute/self — capture the amount first
+    const amt = amount();
+    guarded(async () => showState(await post('/rent/' + kind, {amount: amt})));
+  }
+  function closeCycle() {
+    guarded(async () => {
+      const r = await post('/rent/close');
+      showState(r.state);
+      document.getElementById('r-verdict').textContent = r.line;
+      if (r.bind === 'left') {
+        setControls('<button class="opt" onclick="start()">Find someone new</button>');
+      } else {
+        controls();
+      }
+    });
+  }
+  setControls('<button class="opt" onclick="start()">Let her move in</button>');
+</script>
+{% endblock %}

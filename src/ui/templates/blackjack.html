@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Blackjack — "Good Job Honey"</h2>
+<p class="muted small">She's at your shoulder. <b>Win</b> the hand and she rewards you — "good job,
+  honey" — her touch, warm and proud. <b>Lose</b>, and the bull takes his turn with her. The house
+  edge means he gets most turns; the warm wins are just enough to keep you at the table. Real
+  blackjack: hit, stand, double. Bets are credits (findom is fictional).</p>
+
+<div class="card" id="bj-card">
+  <div class="small" id="bj-status" style="margin-bottom:.4rem"></div>
+  <div id="bj-dealer" style="margin:.3rem 0"></div>
+  <div id="bj-player" style="margin:.3rem 0"></div>
+  <p id="bj-line" style="min-height:1.4em;margin:.4rem 0"></p>
+  <div id="bj-controls"></div>
+</div>
+
+<script>
+  let busy = false;
+  function post(url, data) {
+    const fd = new FormData();
+    for (const k in (data || {})) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd}).then(r => r.json());
+  }
+  function setControls(html) { document.getElementById('bj-controls').innerHTML = html; }
+  function setBusy(b) {
+    busy = b;
+    document.querySelectorAll('#bj-card button, #bj-card input').forEach(el => { el.disabled = b; });
+  }
+  async function guarded(fn) {
+    if (busy) return;
+    setBusy(true);
+    try { await fn(); }
+    catch (e) { document.getElementById('bj-line').textContent = 'Connection hiccup — try again.'; }
+    finally { setBusy(false); }
+  }
+  function cards(list) { return (list || []).join(' '); }
+  function showStatus(s) {
+    document.getElementById('bj-status').textContent =
+      s.host + ' deals · bet ' + s.bet + (s.doubled ? ' (doubled)' : '') + ' · credits ' + s.balance;
+    document.getElementById('bj-dealer').innerHTML =
+      '<b>Dealer</b> (' + s.dealer_value + '): ' + cards(s.dealer);
+    document.getElementById('bj-player').innerHTML =
+      '<b>You</b> (' + s.player_value + (s.player_soft ? ', soft' : '') + '): ' + cards(s.player);
+  }
+  function controls(s) {
+    if (s.status === 'player') {
+      let html = '<button class="opt nut" onclick="act(\'hit\')">Hit</button> ' +
+                 '<button class="opt" onclick="act(\'stand\')">Stand</button>';
+      if (s.player.length === 2) html += ' <button class="opt" onclick="act(\'double\')">Double</button>';
+      setControls(html);
+    } else {
+      setControls(
+        'bet <input id="bj-bet" type="number" value="20" min="1" style="width:5em"> ' +
+        '<button class="opt nut" onclick="deal()">Deal</button>');
+    }
+  }
+  function render(s, line) {
+    showStatus(s);
+    if (line !== undefined && line !== '') document.getElementById('bj-line').textContent = line;
+    else if (s.line) document.getElementById('bj-line').textContent = s.line;
+    const el = document.getElementById('bj-line');
+    el.className = s.reward ? 'nut' : '';
+    controls(s);
+  }
+  function deal() {
+    const bet = document.getElementById('bj-bet').value;
+    guarded(async () => {
+      const r = await post('/blackjack/deal', {bet: bet});
+      render(r.state, r.ok ? '' : r.line);
+    });
+  }
+  function act(which) {
+    guarded(async () => {
+      const r = await post('/blackjack/' + which);
+      render(r.state, r.ok === false ? r.line : (r.line || ''));
+    });
+  }
+  render({{ state|tojson }}, '');
+</script>
+{% endblock %}
